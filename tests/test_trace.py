@@ -76,7 +76,8 @@ def test_agent_trace_shows_fallback_and_which_model_failed(monkeypatch):
 
 def test_lite_turn_trace_has_each_pipeline_stage(fake_client):
     idx = HybridIndex(chunks=CHUNKS, source="bio.pdf", embeddings=np.stack([unit(i) for i in range(4)]))
-    fake_client.models.reply = TutorReply(graded_answer=True, concept="mitosis", passed=False, message="No (p. 10).")
+    fake_client.models.reply = TutorReply(graded_answer=True, concept="mitosis", check="p. 10 says four phases; the student said two.",
+                                          passed=False, message="No (p. 10).")
     fake_client.models.gen_errors["gemini-3.5-flash-lite"] = api_error(503)
     res = lite_tutor.run_turn(fake_client, idx, {"weak_concepts": [], "mastered_concepts": [], "history": []},
                               [], "quiz me on mitosis")
@@ -87,4 +88,5 @@ def test_lite_turn_trace_has_each_pipeline_stage(fake_client):
     failed, ok = steps[4], steps[6]
     assert failed["name"] == "gemini-3.5-flash-lite" and not failed["ok"]
     assert ok["name"] == "gemini-3.5-flash" and ok["ok"] and "incorrect" in ok["detail"]["decision"]
+    assert ok["detail"]["check"].startswith("p. 10 says four phases")  # the reasoning behind the verdict
     assert res.trace["steps"][0]["detail"]["mode"] == "hybrid"

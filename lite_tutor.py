@@ -32,7 +32,12 @@ HISTORY_TURNS = 6  # recent messages sent for conversational context (keeps prom
 class TutorReply(BaseModel):
     graded_answer: bool = Field(description="True only if the student's latest message answered a quiz question.")
     concept: str = Field(description="Short lowercase name of the concept that was graded; empty if graded_answer is false.")
-    passed: bool = Field(description="Whether the graded answer was correct. False if graded_answer is false.")
+    # Gemini fills JSON fields in schema order, so the reasoning field must come BEFORE the verdict:
+    # with `passed` first, the model committed to a verdict and then wrote feedback contradicting it.
+    check: str = Field(default="", description=(
+        "Only if graded_answer: one sentence — what the passages say on this point, and whether the "
+        "student's answer says the same thing. Empty otherwise."))
+    passed: bool = Field(description="Whether the graded answer was correct; must agree with `check`. False if graded_answer is false.")
     message: str = Field(description="Markdown reply to the student: feedback with page citations, then ONE new question.")
 
 
@@ -103,6 +108,7 @@ INSTRUCTIONS
      but less detailed than the passage.
    - passed=false only when it contradicts the passages, answers a different question, or misses the core point.
    - If the wording could be read two ways, take the reading that makes sense for the question.
+   Fill `check` first (what the passages say vs. what the student said), then set passed to agree with it.
    Then explain briefly why it is right or wrong, citing pages like "(p. 42)", and set graded_answer=true
    with concept + passed. Reuse an existing concept name from LEARNER STATE when it matches.
 2. If it is a question or a request (e.g. "quiz me"): answer from the passages with page citations; graded_answer=false.
@@ -181,6 +187,8 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
     tracer.usage = usage(response)
     tracer.steps[-1].detail["decision"] = (f"graded “{reply.concept}”: {'correct' if reply.passed else 'incorrect'}"
                                            if reply.graded_answer else "answered, no grade")
+    if reply.graded_answer and reply.check:
+        tracer.steps[-1].detail["check"] = preview(reply.check, 200)
 
     # 4) VERIFY — every cited page must be one we actually retrieved (now or earlier in the chat)
     allowed = {h.chunk["page"] for h in answer_hits + focus_hits} | set(known_pages)

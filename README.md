@@ -97,24 +97,34 @@ sequenceDiagram
 
 `python -m evaluation.run_eval` samples chunks from the indexed book, has Gemini write one student-style question per chunk (cached, about 6 API calls), and measures where each retriever ranks the source chunk.
 
-**Baseline results** (RubyNotesForProfessionals.pdf, 16 cases: 8 correct answers, 8 wrong). This run came before the lite grading rubric and before the ambiguous case 213 was reworded; a re-run is pending. Full tables, including every misgraded case, are in `evaluation/agent_results.md`.
+**Results** (RubyNotesForProfessionals.pdf, 16 cases: 8 correct answers, 8 wrong). Full tables, including every misgraded case, are in `evaluation/agent_results.md`.
 
 | Metric | Lite (1 structured call) | Agentic (function calling) |
 |---|---|---|
-| Grading accuracy | 81% | 93% |
-| False passes (wrong → “correct”) | 0% | 0% |
-| False fails (correct → “wrong”) | 38% | 12% |
-| Citations to retrieved pages | 93% | 100% |
+| Grading accuracy | 88% | 100% |
+| False passes (wrong → “correct”) | 12% (1 case) | 0% |
+| False fails (correct → “wrong”) | 12% (1 case) | 0% |
+| Citations to retrieved pages | 100% | 100% |
 | Logged exactly once (agent) | – | 100% |
 | Searched before grading (agent) | – | 100% |
 | Model calls / turn | 1.0 | 4.2 |
-| Latency / turn | 6.6 s | 12.3 s |
+| Latency / turn (median) | 4.9 s | 13.7 s |
+
+How the numbers moved, one change at a time:
+
+| Run | Change | Lite accuracy | Lite false passes / fails | Agent accuracy |
+|---|---|---|---|---|
+| 1 | Baseline | 81% | 0 / 3 | 93% |
+| 2 | Grading rubric in the lite prompt; ambiguous case 213 reworded; contents pages skipped in retrieval | 81% | 1 / 2 | 100% |
+| 3 | Lite reply schema asks for its reasoning (`check`) before the verdict | 88% | 1 / 1 | – (cached) |
 
 What the misgraded cases showed:
-- **Neither tutor passed a wrong answer.** Every error was a false fail, where a correct answer was marked wrong.
-- **Retrieval wasn't the cause.** For all 8 correct answers, the source passage was in the lite tutor's top 4 hits. The lite errors came from the smaller model grading against its own knowledge rather than the passage. That led to the rubric now in the lite prompt: grade against the passages, and pass answers that are right in substance.
-- **One case was the dataset's fault.** Both tutors failed 213-correct because its wording could be read two ways, so it was reworded by hand (marked `human-edited` in the dataset).
-- **Table-of-contents pages were being retrieved.** Contents pages full of dot leaders matched many queries, so they're now skipped at query time.
+- **Retrieval wasn't the cause.** The source passage was retrieved in every misgraded case. The errors came from the grading step.
+- **The verdict contradicted the explanation.** In run 2, the lite replies to two correct answers restated what the student said and still began "That is incorrect." Gemini fills JSON fields in schema order, and `passed` came before any reasoning, so the model committed to a verdict first. Adding a `check` field ahead of `passed` lifted accuracy from 81% to 88%. The trace panel shows the `check` sentence for each graded answer.
+- **The rubric alone only moved errors around.** It cut false fails but caused a false pass, which is worse.
+- **What remains is model capacity.** Both remaining lite errors still contradict their own explanation. In 14 of its 16 cases the agentic tutor fell back to the same `gemini-3.5-flash-lite` model, yet it graded all 16 correctly. It makes 4 calls instead of 1 and has to search before grading. That's the trade: about 3× the latency for no misgrades on this set.
+- **The dataset had one bad case.** Case 213 was worded in a way that could be read two ways, so both tutors failed it in run 1. It was reworded by hand (marked `human-edited` in the dataset).
+- **Small set.** 16 cases is enough to catch the contradictions above, but too few to treat one case's difference as significant.
 
 ## Project structure
 

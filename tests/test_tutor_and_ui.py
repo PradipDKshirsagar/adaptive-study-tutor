@@ -50,3 +50,12 @@ def test_lite_grading_rubric_makes_the_passages_the_answer_key():
                                      "bio.pdf", [], "four phases", [], [], "mitosis")
     assert "The PASSAGES are the answer key" in prompt and "Never mark an answer wrong because of outside knowledge" in prompt
     assert "right in substance" in prompt and "passed=false only when" in prompt
+    assert "Fill `check` first" in prompt
+
+
+def test_reasoning_field_comes_before_the_verdict():
+    """Gemini fills fields in schema order; the verdict must be decided after the reasoning."""
+    from lite_tutor import TutorReply
+    fields = list(TutorReply.model_fields)
+    assert fields.index("check") < fields.index("passed") < fields.index("message")
+    assert TutorReply(graded_answer=False, concept="", passed=False, message="hi").check == ""

@@ -30,6 +30,7 @@ import json
 import os
 import random
 import sys
+import statistics
 import tempfile
 import time
 from datetime import date
@@ -196,7 +197,8 @@ def summarize(runs: list[dict]) -> dict:
         "cited_rate": _rate(len(cited), len(ok)),
         "citation_validity": _rate(sum(not r["result"]["citations"]["unsupported"] for r in cited), len(cited)),
         "avg_llm_calls": round(sum(r["result"]["llm_calls"] for r in ok) / len(ok), 2) if ok else None,
-        "avg_latency_s": round(sum(r["result"]["latency_s"] for r in ok) / len(ok), 2) if ok else None,
+        # median, not mean: one turn stuck in quota retries (minutes) would dominate an average
+        "median_latency_s": round(statistics.median(r["result"]["latency_s"] for r in ok), 2) if ok else None,
     }
     if any("log_calls" in r["result"] for r in ok):
         out |= {
@@ -231,7 +233,7 @@ def to_markdown(summaries: dict[str, dict], runs: dict[str, list[dict]], cases: 
         ("Searched before grading (agent)", "searched_before_grading", _pct),
         ("Model calls / turn", "avg_llm_calls", lambda v: "–" if v is None else f"{v:.1f}"),
         ("Tool calls / turn", "avg_tool_calls", lambda v: "–" if v is None else f"{v:.1f}"),
-        ("Latency / turn", "avg_latency_s", lambda v: "–" if v is None else f"{v:.1f} s"),
+        ("Latency / turn (median)", "median_latency_s", lambda v: "–" if v is None else f"{v:.1f} s"),
     ]
     head = "| Metric | " + " | ".join(names[s] for s in systems) + " |\n|---|" + "---|" * len(systems)
     body = "\n".join(f"| {label} | " + " | ".join(fmt(summaries[s].get(key)) for s in systems) + " |"

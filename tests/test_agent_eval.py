@@ -225,3 +225,8 @@ def test_runs_record_reply_pages_and_whether_the_source_was_found():
     a = ev.run_agent_case(Gemini(), _vector_index(), CASE_OK)
     assert a["source_retrieved"] and a["pages"] and a["reply"].startswith("See (p. 10)")
 
+
+
+def test_latency_is_the_median_so_one_quota_stall_does_not_dominate():
+    runs = [{**_run("correct", True, latency_s=t), "id": f"{i}-correct"} for i, t in enumerate([5.0, 6.0, 7.0, 553.0])]
+    assert ev.summarize(runs)["median_latency_s"] == 6.5
