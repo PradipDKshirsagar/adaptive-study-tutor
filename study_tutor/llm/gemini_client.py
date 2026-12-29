@@ -63,7 +63,11 @@ def _call_tool(call: Any, tools: dict[str, Callable], on_unknown: UnknownToolFn 
             response = {"result": fn(**args)}
         except Exception as e:  # bad arguments etc. -> let the model see and fix it
             response = {"error": f"{type(e).__name__}: {e}"}
-    return types.Part.from_function_response(name=name, response=response, id=getattr(call, "id", None))
+    # Built directly: Part.from_function_response() only accepts `id` in google-genai 3.x, and Python 3.10
+    # installs 2.x. FunctionResponse.id exists in both, and it pairs the result with the model's call.
+    return types.Part(
+        function_response=types.FunctionResponse(id=getattr(call, "id", None), name=name, response=response)
+    )
 
 
 def run_tool_loop(
