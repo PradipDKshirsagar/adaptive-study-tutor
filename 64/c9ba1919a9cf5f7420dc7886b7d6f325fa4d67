@@ -1,0 +1,34 @@
+README.md
+  s_e0a94b07643fc6::t_645f8f16516bde 45,47-48,50-53,58,131-132,200-204,236,239,243,245-249,251-252,261,267-268,366
+evaluation/agent_eval.py
+  s_e0a94b07643fc6::t_47c96d19a4d9cc 223,264-267,270,274-278,306,310-311,343-345
+evaluation/agent_results.json
+  s_e0a94b07643fc6::t_7cafcf687e22ee 5,8-10,12-15,20,23,26-31,33
+evaluation/agent_results.md
+  s_e0a94b07643fc6::t_ad35097f74fbcb 3,7,9-11,13-16,18-20,24,32-39
+study_tutor/agent/tutor.py
+  s_e0a94b07643fc6::t_ab54aebcca47b0 107-111
+tests/test_prompt_injection.py
+  s_e0a94b07643fc6::t_e673bbac191aff 88-90,170-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64c9ba1919a9cf5f7420dc7886b7d6f325fa4d67",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_e0a94b07643fc6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e0a94b07643fc6",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
