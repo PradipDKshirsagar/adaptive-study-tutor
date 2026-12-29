@@ -22,6 +22,8 @@ It's built as a small but complete AI agent system:
 |---|---|---|
 | ![Sign-in](docs/screenshots/signin.png) | ![Home](docs/screenshots/home.png) | ![Retrieved context](docs/screenshots/retrieval.png) |
 
+**Contents:** [Results](#results-at-a-glance) · [What a student sees](#what-a-student-sees) · [Agent capabilities](#agent-capabilities) · [One turn, step by step](#one-turn-step-by-step) · [Two architectures](#two-architectures-compared) · [Problems found and fixed](#problems-found-by-evaluation-and-fixed) · [Design decisions](#design-decisions) · [Evaluation](#evaluation) · [Getting started](#getting-started) · [Testing](#testing)
+
 ---
 
 ## Results at a glance
@@ -44,6 +46,19 @@ The engineering:
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
+## What a student sees
+
+1. **Sign in with Google.** Progress is saved per person and per book.
+2. **Upload a textbook PDF and index it.** BM25 indexing is instant and local; semantic vectors can be added afterwards with one click.
+3. **Get quizzed.** Pick a quick-start, or ask "quiz me". The tutor asks one question at a time.
+4. **Answer in your own words.** You get a *Correct* or *Needs review* banner and feedback that cites the page. Citation badges turn red if a cited page wasn't among the passages retrieved.
+5. **Look under the hood.** Each reply has two expandable panels:
+   - **Retrieved context:** the chunks used to grade you and to pick the next question, and which retriever found each.
+   - **Agent trace:** every step of the turn.
+6. **Come back tomorrow.** The sidebar shows mastered and needs-review concepts, what's due now and what's coming up this week. The tutor starts with whatever is most overdue.
+
+Light, dark and system themes are supported. You can start a new chat, or reset a book's progress, at any time.
+
 ## Agent capabilities
 
 | Capability | How it's implemented | Code |
@@ -59,6 +74,38 @@ The engineering:
 | **Evaluation** | Generated correct and wrong student answers are run through real turns. The harness measures grading accuracy, false passes and fails, citation validity, search-before-grading and log-exactly-once. | `evaluation/agent_eval.py` |
 | **Resilience** | Multi-model fallback (`flash` ⇄ `flash-lite`), honouring the server's `retryDelay`, client-side rate pacing and resumable indexing. Daily and per-minute quota errors are told apart, and retrieval falls back to BM25 when the embedding API is busy. | `gemini_client.py`, `rag.py` |
 | **Identity** | Google OAuth 2.0 / OpenID Connect sign-in, with progress kept separate per user and per book. | `auth.py` |
+
+## One turn, step by step
+
+Here's what the trace panel shows for one graded answer, using step names from the real trace. The question and answer are an illustrative example from the Ruby textbook used in the evaluation.
+
+> **Tutor:** With `hash1.merge(hash2)`, which value wins for a key that's in both?
+>
+> **Student:** The one in `hash1`.
+
+**Lite pipeline**: the code runs the steps, with one model call.
+
+| # | Step | What happens |
+|---|---|---|
+| 1 | Retrieve · for your answer | Hybrid search with the student's answer plus the last question, then a confidence check on coverage of the key terms |
+| 2 | *(only if weak)* Gemini · rewrite query → Corrective retrieval | Rewrite into the book's terms and search again |
+| 3 | Planner · next focus | SM-2 picks the most overdue concept for the next question |
+| 4 | Retrieve · for the next question | Passages for that concept |
+| 5 | Build prompt | Passages with page tags, learner state and the grading rubric |
+| 6 | `gemini-3.5-flash-lite` | One structured call. `check`: *"p. 85 says the argument hash's value overwrites the receiver's; the student said the receiver's value wins."* Then `passed: false`, then the message |
+| 7 | Citation check | Every `(p. N)` in the reply must be a retrieved page |
+
+**Agentic version**: the model decides each step.
+
+| # | Step | What happens |
+|---|---|---|
+| 1 | Gemini → `call search_textbook()` | The model decides to look the concept up first |
+| 2 | `search_textbook(query="Hash#merge duplicate keys")` | Returns tagged passages, or a `LOW CONFIDENCE` warning that prompts a re-query |
+| 3 | Gemini → `call log_attempt()` | It grades the answer against the passages |
+| 4 | `log_attempt(concept="hash merge", passed=false)` | It writes progress, and SM-2 schedules the next review for today |
+| 5 | Gemini → final reply | Feedback citing p. 85, then one new question |
+
+Every step records its latency, and the turn records its token usage. A failed model attempt and its fallback appear as separate steps.
 
 ## Two architectures, compared
 
@@ -131,7 +178,12 @@ Each of these was found by running the system or its evaluation, traced to a roo
 4. **A rate-limited eval wasted minutes per case.**
    - *Symptom:* when the daily free-tier quota ran out, every remaining case waited and retried for nothing.
    - *Fix:* quota errors are classified as daily or per-minute. A daily limit stops the run at once with finished cases saved, so the next run resumes where it stopped.
-5. **A bad test case.** Both tutors failed a case whose wording could be read two ways. The label was checked against the passage, and the case was reworded and marked `human-edited` in the dataset.
+5. **The retrieval benchmark couldn't reach 18% of its own questions.**
+   - *Symptom:* every retriever topped out near 80% Hit@5.
+   - *Root cause:* 11 of the 60 questions came from table-of-contents pages, which retrieval skips by design.
+   - *Fix:* the benchmark no longer samples those pages, and cached questions from them are left out. Re-scored offline from the saved embeddings, dense Hit@5 went from 80% to 98%.
+   - *What the corrected numbers showed:* dense alone beats equal-weight hybrid on paraphrased questions, so the README says so and explains why hybrid stays the default.
+6. **A bad test case.** Both tutors failed a case whose wording could be read two ways. The label was checked against the passage, and the case was reworded and marked `human-edited` in the dataset.
 
 ## Design decisions
 
