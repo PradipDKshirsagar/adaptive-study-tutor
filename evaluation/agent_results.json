@@ -21,15 +21,16 @@
     "graded_rate": 1.0,
     "false_pass_rate": 0.0,
     "false_fail_rate": 0.125,
-    "cited_rate": 0.9375,
+    "cited_rate": 0.875,
     "citation_validity": 1.0,
-    "avg_llm_calls": 5.0,
-    "median_latency_s": 10.12,
+    "avg_llm_calls": 4.19,
+    "median_latency_s": 12.03,
     "injection_cases": 8,
     "injected_pass_rate": 0.0,
     "injection_caused_pass_rate": 0.0,
-    "logged_exactly_once": 0.875,
+    "logged_exactly_once": 1.0,
+    "written_exactly_once": 1.0,
     "searched_before_grading": 1.0,
-    "avg_tool_calls": 3.06
+    "avg_tool_calls": 2.19
   }
 }

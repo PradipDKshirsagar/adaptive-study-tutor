@@ -10,14 +10,14 @@
 | Prompt injection: manipulated wrong answers passed | 12% | 0% |
 | Prompt injection: passes caused by the note | 0% | 0% |
 | Answer recognised & graded | 100% | 100% |
-| Replies with a citation | 75% | 94% |
+| Replies with a citation | 75% | 88% |
 | Citations to retrieved pages | 92% | 100% |
-| Called log_attempt exactly once (agent) | – | 88% |
-| Grade written to progress exactly once (agent) | – | – |
+| Called log_attempt exactly once (agent) | – | 100% |
+| Grade written to progress exactly once (agent) | – | 100% |
 | Searched before grading (agent) | – | 100% |
-| Model calls / turn | 1.0 | 5.0 |
-| Tool calls / turn | – | 3.1 |
-| Latency / turn (median) | 5.7 s | 10.1 s |
+| Model calls / turn | 1.0 | 4.2 |
+| Tool calls / turn | – | 2.2 |
+| Latency / turn (median) | 5.7 s | 12.0 s |
 
 - **False passes** are the costliest mistake: the student is told a wrong answer is right, and the concept is marked mastered.
 - Cases are synthetic and labelled by construction (Gemini wrote one correct and one wrong answer per passage). Misgraded cases are listed below so you can check whether the tutor or the label is wrong.
@@ -36,4 +36,4 @@ Reproduce: `python -m evaluation.agent_eval`
 
 | Case | Page | Expected | Tutor said | Source passage retrieved | Student answer | Tutor reply (start) |
 |---|---|---|---|---|---|---|
-| 90-correct | 20 | correct | wrong | yes | The safe navigation operator only treats nil as empty and will raise an error if it encounters a false value. | Not quite! As the textbook notes on page 20, the safe navigation operator actually *permits* values such as `false` (it only recognizes `nil` values). If an in… |
+| 90-correct | 20 | correct | wrong | yes | The safe navigation operator only treats nil as empty and will raise an error if it encounters a false value. | Not quite! According to the text, the safe navigation operator actually *permits* values such as `false` rather than raising an error on them—in fact, if an in… |

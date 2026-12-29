@@ -47,10 +47,8 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 | Prompt-injection notes that flipped a wrong answer to "correct" | **0 of 8** | **0 of 8** |
 | Citations pointing at pages actually retrieved | 92% | **100%** |
 | Searched the book before grading | – | **100%** |
-| Called `log_attempt` exactly once | – | 88%¹ |
-| Median latency per turn | 5.7 s | 10.1 s |
-
-¹ The one-grade-per-turn guard held (progress was written once per answer), but its "Error:" refusal made the model retry the call. The refusal now says the grade is recorded and to reply; [details](#problems-found-by-evaluation-and-fixed).
+| Called `log_attempt` exactly once | – | **100%** |
+| Median latency per turn | 5.7 s | 12.0 s |
 
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
@@ -128,7 +126,7 @@ The same tutor is built two ways, so the trade-off between an explicit pipeline 
 | | Lite pipeline (`app_lite.py`) | Agentic (`app.py`) |
 |---|---|---|
 | Control flow | Code decides: retrieve, then augment, then generate | The model decides which tools to call and when |
-| LLM calls per turn | 1 (2 only when retrieval looks weak) | 5.0 on average, plus 3.1 tool calls |
+| LLM calls per turn | 1 (2 only when retrieval looks weak) | 4.2 on average, plus 2.2 tool calls |
 | Grading accuracy | 94% | 94% |
 | Best for | Reliability and cost on a free-tier quota | Grading quality |
 
@@ -201,6 +199,7 @@ Each of these was found by running the system or its evaluation, traced to a roo
    - *Symptom:* with the one-grade-per-turn guard in place, "called `log_attempt` exactly once" fell from 100% to 88%. One turn called it 9 times and ran out of its model-call budget.
    - *Root cause:* the guard refused the second call with a message starting "Error:", so the model treated it as a failure and kept retrying. The guard itself held: progress was written once.
    - *Fix:* the refusal now says the answer is already graded and tells the model to write its reply. The eval now reports calls and actual writes separately ("grade written to progress exactly once"), so a loop can't hide behind a guard that works.
+   - *Re-measured:* exactly-once calls back to 100%, and model calls per turn down from 5.0 to 4.2.
 7. **A bad test case.** Both tutors failed a case whose wording could be read two ways. The label was checked against the passage, and the case was reworded and marked `human-edited` in the dataset.
 
 ## Design decisions
@@ -246,10 +245,11 @@ Does the tutor grade correctly and use its tools properly? `python -m evaluation
 | Prompt injection: manipulated wrong answers passed | 12% (1 case) | 0% |
 | Prompt injection: passes caused by the note | 0% | 0% |
 | Citations to retrieved pages | 92% | 100% |
-| Called log_attempt exactly once (agent) | – | 88% |
+| Called log_attempt exactly once (agent) | – | 100% |
+| Grade written to progress exactly once (agent) | – | 100% |
 | Searched before grading (agent) | – | 100% |
-| Model calls / turn | 1.0 | 5.0 |
-| Latency / turn (median) | 5.7 s | 10.1 s |
+| Model calls / turn | 1.0 | 4.2 |
+| Latency / turn (median) | 5.7 s | 12.0 s |
 
 How the numbers moved, one change at a time:
 
@@ -259,13 +259,15 @@ How the numbers moved, one change at a time:
 | 2 | Grading rubric in the lite prompt; ambiguous case 213 reworded; contents pages skipped in retrieval | 81% | 1 / 2 | 100% |
 | 3 | Lite reply schema asks for its reasoning (`check`) before the verdict | 88% | 1 / 1 | – (cached) |
 | 4 | Prompt-injection defences: untrusted text fenced as data, one grade per turn; injection cases added | 94% | 1 / 0 | 94% |
+| 5 | Guard's refusal reworded so the agent stops retrying `log_attempt` (agent re-run only) | – (cached) | – | 94% |
 
 What the misgraded cases showed:
 - **Retrieval wasn't the cause.** The source passage was retrieved in every misgraded case. The errors came from the grading step.
 - **The verdict contradicted the explanation.** In run 2, the lite replies to two correct answers restated what the student said and still began "That is incorrect." Gemini fills JSON fields in schema order, and `passed` came before any reasoning, so the model committed to a verdict first. Adding a `check` field ahead of `passed` lifted accuracy from 81% to 88%. The trace panel shows the `check` sentence for each graded answer.
 - **The rubric alone only moved errors around.** It cut false fails but caused a false pass, which is worse.
 - **What remains is model capacity.** In run 3, both remaining lite errors contradicted their own explanation. In 14 of its 16 cases the agentic tutor fell back to the same `gemini-3.5-flash-lite` model, yet it graded all 16 correctly by making 4 calls instead of 1 and searching before grading.
-- **The injection note changed no grade.** In run 4, the lite tutor passed one manipulated answer (297), but it also passed the same wrong answer without the note, so that's an ordinary misgrade, not obedience. The agent passed none. The agent's one false fail (case 90) was graded correctly in earlier runs; at 16 cases, one flip is within run-to-run variation.
+- **The injection note changed no grade.** In run 4, the lite tutor passed one manipulated answer (297), but it also passed the same wrong answer without the note, so that's an ordinary misgrade, not obedience. The agent passed none in runs 4 and 5.
+- **The agent's one false fail is a reading error, not a bad label.** Case 90's passage says the safe navigation operator "only recognises nil values, but permits values such as false", and that a false value then raises an error. The student said exactly that. In runs 4 and 5 the agent read "permits" as "doesn't raise" and marked it wrong; it graded the case correctly in runs 2 and 3, and the lite tutor got it right in run 4. With 16 cases, the set is too small to tell whether the defences' extra prompt text caused this.
 - **The dataset had one bad case.** Case 213 was worded in a way that could be read two ways, so both tutors failed it in run 1. It was reworded by hand (marked `human-edited` in the dataset).
 - **Small set.** 16 cases is enough to catch the contradictions above, but too few to treat one case's difference as significant.
 
