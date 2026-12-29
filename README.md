@@ -26,6 +26,10 @@ Hybrid retrieval-augmented generation (BM25 + Gemini embeddings fused with Recip
   - `app.py`: an **agent** using Gemini function calling (`search_textbook`, `log_attempt`).
   - `app_lite.py`: an explicit **retrieve → augment → generate** pipeline that makes **one LLM call per turn**, with Pydantic-validated structured output.
 - **Resilient to a busy API.** Client-side rate pacing, honouring the server's `retryDelay`, resumable checkpointed indexing, multi-model fallback, and graceful degradation to BM25-only retrieval.
+- **Spaced-repetition planner (SM-2).** Every graded answer schedules the concept's next review: correct answers push it out (1 day, 6 days, then interval × ease), and mistakes bring it back today and lower its ease.
+  - The lite tutor's next question always targets the most overdue concept.
+  - The agentic tutor calls a `get_study_plan(minutes)` tool to plan a session.
+  - The sidebar shows what's due now and what's coming up this week.
 - **Grounding checks against hallucination.**
   - *Corrective retrieval:* when the best passage barely covers the question, the lite tutor rewrites it into the book's terminology and searches again. The agentic tutor gets a `LOW CONFIDENCE` signal from its search tool and re-queries itself. If coverage stays weak, the tutor is told to say the book doesn't cover it instead of answering from general knowledge.
   - *Citation verification:* every `(p. N)` in a reply is checked against the pages actually retrieved in the conversation. Unsupported pages are flagged in red as "not in sources".
@@ -84,6 +88,7 @@ sequenceDiagram
 | **Structured output (Pydantic)** | Grading (`concept`, `passed`) is machine-readable, so progress logging doesn't depend on parsing free text or on the model remembering to call a tool. |
 | **Confidence from term coverage + cosine** | A cheap, local signal: does the best passage contain the question's key terms, or sit close in vector space? Words about the tutoring itself ("quiz me", "explain") are ignored, so requests aren't mistaken for missing content. The extra rewrite call happens only when retrieval looks weak, so strong turns still cost one call. |
 | **Flag citations, don't silently fix them** | A second "repair" call would double the cost of every slip. Showing an unverified page in red is cheap, honest, and visible in the trace. |
+| **Schedule replayed from history, not stored** | The SM-2 state is a pure function of the attempt log. Old progress files get a schedule with no migration, it can't drift out of sync, and reset needs no extra code. Replaying a few hundred attempts takes microseconds. |
 | **Tracing by wrapping tools** | Gemini's automatic function calling runs the tools inside the SDK, so there is no hook per model call. Each tool is wrapped with `functools.wraps` (the SDK still builds the same declaration, which a test checks), and the gaps between tool calls are the model's own round-trips. |
 | **OIDC via `st.login`** | Real identity (Google), signed session cookie, account chooser on every sign-in; secrets stay in a git-ignored `secrets.toml`. |
 
@@ -113,6 +118,7 @@ rag.py               PDF extraction, chunking, embeddings, rate limiter, checkpo
 lite_tutor.py        Retrieve → augment → generate turn with structured output
 tutor.py             Agent tools + system prompt for app.py
 gemini_client.py     Client with retries, model fallback, friendly errors
+scheduler.py         SM-2 spaced repetition: review queue, weekly outlook, session plans
 grounding.py         Retrieval confidence, query rewriting, citation verification
 agent_trace.py       Per-turn tracing: spans, wrapped tools, model-call gaps, token usage
 progress_store.py    Per-user / per-book progress (atomic JSON writes)
@@ -146,7 +152,7 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 130 tests, offline, ~3 s
+pytest                                   # 148 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 90%)
 ```
 
@@ -161,6 +167,7 @@ Every test runs offline: Gemini is replaced by fakes, and all data files go to a
 - **Indexing and storage:** PDF extraction from generated PDFs; the full index build; save and reload; stale or corrupt index files; vectors attaching only to matching chunks.
 - **Progress:** per-user and per-book isolation, path-traversal safety, migration of earlier progress.
 - **Resilience:** rate limiting, `retryDelay` parsing, resumable indexing, model fallback, user-facing error messages.
+- **Spaced repetition:** SM-2 intervals and ease, review order, UTC to local-day scheduling (tested in America/Denver), session plans, the agent's planning tool, and the review UI.
 - **Grounding:** confidence scoring, query rewriting and retry, the "don't guess" instruction, citation parsing and flagging, the agent's `LOW CONFIDENCE` signal.
 - **Agent:** one call per turn when retrieval is strong; the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
 - **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection; evaluation metrics.
@@ -176,7 +183,7 @@ Not covered, by design (see `.coveragerc`):
 - Storage is local JSON files and NumPy arrays, which suits a single machine. A multi-user deployment would move progress to a database and vectors to a vector store.
 - Scanned PDFs need OCR, which isn't supported yet.
 - Possible next steps:
-  - spaced-repetition scheduling (SM-2) and misconception memory;
+  - misconception memory (recurring mistakes per concept);
   - tuning the confidence thresholds per book with the evaluation harness;
   - an evaluation of the agent itself (grading accuracy, tool-call correctness).
 

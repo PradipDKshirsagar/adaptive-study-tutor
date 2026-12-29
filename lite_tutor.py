@@ -20,6 +20,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 import grounding
+import scheduler
 from gemini_client import generate_with_fallback
 from hybrid import Hit, HybridIndex
 from agent_trace import Tracer, preview, usage
@@ -49,13 +50,17 @@ class TurnResult:
 
 
 def pick_focus(progress: dict, index: HybridIndex) -> str:
-    """Least-recently-practiced weak concept; otherwise a random passage for fresh material."""
-    weak = progress["weak_concepts"]
-    if weak:
-        last_seen = {h["concept"].casefold(): i for i, h in enumerate(progress["history"])}
-        return min(weak, key=lambda c: last_seen.get(c.casefold(), -1))
+    """The spaced-repetition queue decides: most overdue concept first (weak concepts are due
+    immediately). With nothing due, a random passage brings in fresh material."""
+    due = scheduler.queue(progress)
+    if due:
+        return due[0]["concept"]
     chunk = random.choice(index.chunks)
     return " ".join(chunk["text"].split()[:25])
+
+
+def _due_line(progress: dict) -> str:
+    return ", ".join(f"{q['concept']} ({q['label']})" for q in scheduler.queue(progress)[:6]) or "none"
 
 
 def _passages(hits: list[Hit]) -> str:
@@ -76,6 +81,7 @@ def build_prompt(progress: dict, source: str, messages: list[dict], user_msg: st
 LEARNER STATE
 - Weak concepts (prioritize): {", ".join(progress["weak_concepts"]) or "none"}
 - Mastered concepts: {", ".join(progress["mastered_concepts"]) or "none"}
+- Due for review today (spaced repetition, most overdue first): {_due_line(progress)}
 
 RECENT CONVERSATION
 {recent}
@@ -136,6 +142,10 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
                 d.update(mode=mode, pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)),
                          confidence=("still weak" if conf.weak else "strong") + f" — {conf.reason}")
     focus = pick_focus(progress, index)
+    due = scheduler.queue(progress)
+    tracer.event("event", "Planner · next focus",
+                 result=(f"review “{focus}” — {due[0]['label']}, {len(due)} due" if due
+                         else "nothing due — new material from a random passage"))
     seen = {id(h.chunk) for h in answer_hits}
     with tracer.span("retrieve", "Retrieve · for the next question", query=preview(focus, 120)) as d:
         focus_hits, fmode = index.search(client, focus, top_k=4)

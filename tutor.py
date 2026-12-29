@@ -9,6 +9,7 @@ from google.genai import types
 
 import grounding
 import rag
+import scheduler
 from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
 from gemini_client import send_with_fallback
 from progress_store import load_progress, record_attempt
@@ -18,12 +19,14 @@ from agent_trace import Tracer, usage
 def build_system_prompt(progress: dict, source: str | None) -> str:
     weak = ", ".join(progress["weak_concepts"]) or "(none yet)"
     mastered = ", ".join(progress["mastered_concepts"]) or "(none yet)"
+    due = ", ".join(f"{q['concept']} ({q['label']})" for q in scheduler.queue(progress)[:6]) or "(nothing due)"
     book = source or "no textbook indexed"
     return f"""You are an encouraging, rigorous adaptive study tutor. The student is studying the textbook: {book}.
 
 STUDENT MEMORY (persisted across sessions)
 - Weak concepts — PRIORITIZE these: {weak}
 - Mastered concepts — revisit only occasionally: {mastered}
+- Due for review today (spaced repetition, most overdue first): {due}
 
 RULES
 1. ALWAYS call search_textbook() before writing any question, and base the question strictly on the returned passages.
@@ -37,7 +40,9 @@ RULES
 9. If search_textbook starts with "LOW CONFIDENCE", rewrite the query using more specific textbook terminology and
    search again (at most 2 more times). If it is still low, tell the student the textbook doesn't seem to cover it —
    never fill the gap from general knowledge.
-10. Only cite pages that appeared in search_textbook results."""
+10. Only cite pages that appeared in search_textbook results.
+11. When a session starts, or the student asks what to study, call get_study_plan() and follow it:
+    concepts due for review first (most overdue first), then new material. Mention how many reviews are due."""
 
 
 def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex | None],
@@ -89,7 +94,20 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
         index = get_index()
         return record_attempt(concept, passed, book=index.source if index else None, user=user)
 
-    tools = [search_textbook, log_attempt]
+    def get_study_plan(minutes: int = 15) -> str:
+        """Builds a spaced-repetition study plan for the current textbook.
+
+        Args:
+            minutes: How long the study session should be (5-60).
+
+        Returns:
+            Numbered plan: concepts due for review (most overdue first), then new material.
+        """
+        index = get_index()
+        progress = load_progress(index.source if index else None, user=user)
+        return scheduler.plan_text(progress, max(5, min(int(minutes), 60)))
+
+    tools = [search_textbook, log_attempt, get_study_plan]
     return [tracer.wrap_tool(t) for t in tools] if tracer else tools
 
 

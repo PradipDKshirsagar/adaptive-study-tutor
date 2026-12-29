@@ -42,4 +42,4 @@ def test_citations_badged_outside_code_only():
 def test_progress_stats():
     s = ui.progress_stats({"weak_concepts": ["a"], "mastered_concepts": ["b", "c"],
                            "history": [{"passed": False}, {"passed": True}, {"passed": True}]})
-    assert s == {"mastered": 2, "weak": 1, "attempts": 3, "accuracy": 67, "streak": 2}
+    assert s == {"mastered": 2, "weak": 1, "due": 1, "attempts": 3, "accuracy": 67, "streak": 2}

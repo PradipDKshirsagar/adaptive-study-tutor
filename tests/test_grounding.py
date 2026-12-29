@@ -177,7 +177,7 @@ def _vector_index():
 
 def test_agent_search_flags_low_confidence_and_records_pages(fake_client):
     seen: set[int] = set()
-    search, _ = tutor.make_tools(fake_client, _vector_index, seen_pages=seen)
+    search, *_ = tutor.make_tools(fake_client, _vector_index, seen_pages=seen)
     good = search(query="mitosis daughter cells", top_k=2)
     assert not good.startswith("LOW CONFIDENCE") and "[Page 10]" in good
     bad = search(query="quantum chromodynamics", top_k=2)

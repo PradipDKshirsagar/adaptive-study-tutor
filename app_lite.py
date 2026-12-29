@@ -13,6 +13,7 @@ from google.genai import errors
 
 import hybrid
 import rag
+import scheduler
 from gemini_client import friendly_error, make_client
 from lite_tutor import run_turn
 from progress_store import load_progress, record_attempt, reset_progress
@@ -81,6 +82,8 @@ def sidebar(client: genai.Client) -> None:
         ui.section("🧠 Progress")
         book = idx.source if idx else None
         progress = load_progress(book, user=ss.user)
+        if book:
+            ui.review_schedule(progress)
         ui.concept_groups(progress)
         if book and (progress["history"] or progress["weak_concepts"] or progress["mastered_concepts"]):
             st.write("")
@@ -154,7 +157,8 @@ def chat(client: genai.Client) -> None:
     quick = None
     if not ss.messages:
         progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
-        quick = ui.hero(ss.index is not None, progress["weak_concepts"])
+        quick = ui.hero(ss.index is not None, progress["weak_concepts"],
+                        scheduler.queue(progress) if ss.index else ())
         ui.scroll_to_top()
 
     me = ss.user_obj

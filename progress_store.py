@@ -16,6 +16,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+import scheduler
 from config import PROGRESS_DIR
 
 _LOCK = threading.Lock()
@@ -112,4 +113,4 @@ def record_attempt(concept: str, passed: bool, book: str | None = None, path: Pa
         )
         save_progress(data, path=path)
     status = "MASTERED" if passed else "NEEDS REVIEW"
-    return f"Logged '{concept}' as {status}."
+    return f"Logged '{concept}' as {status}. Next review: {scheduler.next_review(data, concept)}."

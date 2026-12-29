@@ -288,3 +288,30 @@ def test_new_chat_forgets_retrieved_pages(gemini):
     assert at.session_state["source_pages"]
     next(b for b in at.sidebar.button if b.label == "Start new chat").click().run()
     assert at.session_state["source_pages"] == set()
+
+
+# ---------- spaced repetition in the UI ----------
+
+def sidebar_html(at: AppTest) -> str:
+    return " ".join(m.value for m in at.sidebar.markdown)
+
+
+@pytest.mark.parametrize("app, book", [("app_lite.py", lite_book), ("app.py", vector_book)])
+def test_due_reviews_show_in_sidebar_stats_and_quick_start(gemini, app, book):
+    book()
+    progress_store.record_attempt("mitosis", False, book="bio.pdf", user=USER.email)
+    at = run(app)
+    side = sidebar_html(at)
+    assert "1 due now" in side and "mitosis" in side and "due today" in side
+    assert "Due for review" in page_html(at) and "Today’s reviews (1)" in page_html(at)
+    at.button(key="qs_0").click().run()
+    assert not at.exception and "Start my review session" in page_html(at)
+
+
+def test_all_caught_up_when_nothing_is_due(gemini):
+    lite_book()
+    progress_store.record_attempt("mitosis", True, book="bio.pdf", user=USER.email)  # next review tomorrow
+    at = run("app_lite.py")
+    side = sidebar_html(at)
+    assert "All caught up" in side and "<b>1</b> tomorrow" in side
+    assert "Today’s reviews" not in page_html(at)

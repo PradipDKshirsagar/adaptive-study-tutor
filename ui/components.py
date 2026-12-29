@@ -15,6 +15,7 @@ from datetime import datetime
 
 import streamlit as st
 
+import scheduler
 from grounding import CITATION, pages_in
 
 
@@ -70,6 +71,23 @@ def concept_groups(progress: dict) -> None:
               + (f'<div class="ast-pills">{pills}</div>' if items else '<div class="ast-empty">Nothing yet.</div>'))
 
 
+def review_schedule(progress: dict) -> None:
+    """Sidebar card: what spaced repetition says is due now, and what's coming up this week."""
+    due = scheduler.queue(progress)
+    week = scheduler.upcoming(progress)
+    tomorrow = week[0][1] if week else 0
+    later = sum(n for _, n in week[1:])
+    pills = "".join(f'<span class="ast-pill due" title="{html.escape(q["label"])}"><i aria-hidden="true">📅</i>'
+                    f'{html.escape(q["concept"])}<small>{html.escape(q["label"])}</small></span>' for q in due[:8])
+    more = f'<div class="ast-empty">+{len(due) - 8} more</div>' if len(due) > 8 else ""
+    head = (f'<b>{len(due)} due now</b>' if due else '<b>All caught up</b>')
+    _html(f'<div class="ast-glass ast-review"><div class="ast-review-head">{head}'
+          f'<span class="ast-muted">SM-2 spaced repetition</span></div>'
+          + (f'<div class="ast-pills">{pills}</div>{more}' if due else
+             '<div class="ast-empty">Nothing to review right now — new material next.</div>')
+          + f'<div class="ast-week">Coming up: <b>{tomorrow}</b> tomorrow · <b>{later}</b> later this week</div></div>')
+
+
 # ---------------- header ----------------
 
 def _greeting(first_name: str | None) -> str:
@@ -107,6 +125,7 @@ def progress_stats(progress: dict) -> dict:
     return {
         "mastered": len(progress["mastered_concepts"]),
         "weak": len(progress["weak_concepts"]),
+        "due": len(scheduler.queue(progress)),
         "attempts": len(history),
         "accuracy": round(100 * passed / len(history)) if history else None,
         "streak": streak,
@@ -124,7 +143,7 @@ def stat_cards(progress: dict) -> None:
 
     _html('<div class="ast-stats">'
           + tile('<div class="ast-icon emerald">✅</div>', s["mastered"], "Mastered concepts")
-          + tile('<div class="ast-icon rose">🔁</div>', s["weak"], "Need review")
+          + tile('<div class="ast-icon rose">📅</div>', s["due"], "Due for review")
           + tile(acc_ring, acc, f'Accuracy · {s["attempts"]} answers')
           + tile('<div class="ast-icon amber">🔥</div>', s["streak"], "Correct in a row")
           + '</div>')
@@ -132,7 +151,7 @@ def stat_cards(progress: dict) -> None:
 
 # ---------------- empty state ----------------
 
-def hero(has_index: bool, weak: Sequence[str]) -> str | None:
+def hero(has_index: bool, weak: Sequence[str], due: Sequence[dict] = ()) -> str | None:
     """Welcome card + quick-start cards. Returns the chosen prompt, if any."""
     if not has_index:
         _html('<div class="ast-glass ast-hero"><h3>Let’s get you set up</h3><p>Upload a PDF textbook in the sidebar and '
@@ -141,8 +160,12 @@ def hero(has_index: bool, weak: Sequence[str]) -> str | None:
     # Kept to one line so the header, stats and quick-starts all fit above the fold.
     _html('<div class="ast-eyebrow">Ready when you are</div><div class="ast-home-lead">Pick a start below or type '
           'in the box — every answer is grounded in your textbook, with page citations you can check.</div>')
-    cards = [("🎯", "Quiz me", "A question on an important concept.", "Quiz me on an important concept from the textbook.")]
-    if weak:
+    cards = []
+    if due:
+        cards.append(("📅", f"Today’s reviews ({len(due)})", f"Starts with “{due[0]['concept'][:34]}” · {due[0]['label']}.",
+                      "Start my review session: quiz me on the concepts due for review today, most overdue first."))
+    cards.append(("🎯", "Quiz me", "A question on an important concept.", "Quiz me on an important concept from the textbook."))
+    if weak and not due:
         cards.append(("🔁", "Drill a weak spot", f"Review “{weak[0][:40]}”, then a question.",
                       f"Help me review '{weak[0]}' and then quiz me on it."))
     cards.append(("💡", "Explain a key idea", "Simple explanation, then a check.",
@@ -176,7 +199,7 @@ def compact_header(title: str, accent: str, kind: str, mode: str, progress: dict
         s = progress_stats(progress)
         acc = "—" if s["accuracy"] is None else f'{s["accuracy"]}%'
         mini = (f'<div class="ast-mini" aria-label="Progress"><span>✅ {s["mastered"]} mastered</span>'
-                f'<span>🔁 {s["weak"]} to review</span><span>🎯 {acc}</span><span>🔥 {s["streak"]}</span></div>')
+                f'<span>📅 {s["due"]} due</span><span>🎯 {acc}</span><span>🔥 {s["streak"]}</span></div>')
     _html(f'<div class="ast-glass ast-compact"><div class="ast-compact-title">{html.escape(title)} '
           f'<span class="ast-grad-text">{html.escape(accent)}</span>'
           f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>{mini}</div>')

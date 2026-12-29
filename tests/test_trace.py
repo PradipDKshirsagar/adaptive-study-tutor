@@ -92,9 +92,10 @@ def test_lite_turn_trace_has_each_pipeline_stage(fake_client):
     res = lite_tutor.run_turn(fake_client, idx, {"weak_concepts": [], "mastered_concepts": [], "history": []},
                               [], "quiz me on mitosis")
     steps = res.trace["steps"]
-    assert [s["kind"] for s in steps] == ["retrieve", "retrieve", "augment", "llm", "fallback", "llm", "event"]
+    assert [s["kind"] for s in steps] == ["retrieve", "event", "retrieve", "augment", "llm", "fallback", "llm", "event"]
     assert steps[-1]["name"] == "Citation check" and steps[-1]["ok"]  # "(p. 10)" was retrieved
-    failed, ok = steps[3], steps[5]
+    assert steps[1]["name"] == "Planner · next focus"
+    failed, ok = steps[4], steps[6]
     assert failed["name"] == "gemini-3.5-flash-lite" and not failed["ok"]
     assert ok["name"] == "gemini-3.5-flash" and ok["ok"] and "incorrect" in ok["detail"]["decision"]
     assert res.trace["steps"][0]["detail"]["mode"] == "hybrid"

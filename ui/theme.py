@@ -103,6 +103,12 @@ hr { margin: 0.9rem 0 !important; opacity: 0.6; }
 .ast-pill.weak i { color: #F43F5E; } .ast-pill.mastered i { color: #10B981; }
 .ast-pill.mastered { border-color: rgba(16,185,129,0.38); background: rgba(16,185,129,0.10); }
 .ast-empty { font-size: 0.78rem; opacity: 0.68; }
+.ast-pill.due { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
+.ast-pill small { margin-left: 0.35rem; font-size: 0.66rem; font-weight: 650; opacity: 0.75; }
+.ast-review { padding: 0.7rem 0.8rem; margin-bottom: 0.6rem; font-size: 0.8rem; }
+.ast-review-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.45rem; }
+.ast-review-head b { font-size: 0.92rem; } .ast-review-head span { font-size: 0.68rem; }
+.ast-week { margin-top: 0.55rem; font-size: 0.76rem; opacity: 0.85; }
 
 /* ---------- header ---------- */
 .ast-greet { font-size: 0.95rem; font-weight: 600; opacity: 0.7; margin-bottom: 0.15rem; }
