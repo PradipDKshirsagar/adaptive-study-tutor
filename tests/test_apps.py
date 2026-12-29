@@ -206,6 +206,17 @@ def test_agent_home_view(gemini):
     assert "ast-title" in html and "Dense · Gemini vectors" in html and at.button(key="qs_0")
 
 
+def test_agent_header_lists_every_tool_after_the_agent(gemini):
+    """The header must match the real tools, and show the agent driving them (not a fixed pipeline)."""
+    import re
+    from study_tutor.agent.tutor import make_tools
+    vector_book()
+    nodes = re.findall(r'class="ast-node[^"]*">([^<]+)</span>', page_html(run("app.py")))
+    labels = [n.split(" ", 1)[1] for n in nodes]
+    tools = [f"{t.__name__}()" for t in make_tools(None, lambda: None)]
+    assert labels[labels.index("Gemini agent") + 1:] == tools
+
+
 def test_agent_turn_logs_via_tool_and_shows_banner_and_trace(gemini):
     vector_book()
     at = send(run("app.py"), "prophase, metaphase, anaphase, telophase")

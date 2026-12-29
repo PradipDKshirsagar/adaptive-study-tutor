@@ -13,7 +13,7 @@ It's built as a small but complete AI agent system:
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-181_passing-2EA44F?logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-182_passing-2EA44F?logo=pytest&logoColor=white)
 ![Coverage](https://img.shields.io/badge/coverage-92%25-2EA44F)
 
 ![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
@@ -46,7 +46,7 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 181, all offline, at 92% coverage with an 88% gate.
+- **Tests:** 182, all offline, at 92% coverage with an 88% gate.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -104,9 +104,9 @@ Here's what the [trace panel](docs/screenshots/trace.png) shows for one graded a
 | # | Step | What happens |
 |---|---|---|
 | 1 | Gemini → `call search_textbook()` | The model decides to look the concept up first |
-| 2 | `search_textbook(query="Hash#merge duplicate keys")` | Returns tagged passages, or a `LOW CONFIDENCE` warning that prompts a re-query |
+| 2 | `search_textbook()`: `query='Hash#merge duplicate keys'` | Returns passages tagged `[Page N]`. If they probably don't answer the query, the result starts with `LOW CONFIDENCE`, which prompts a re-query |
 | 3 | Gemini → `call log_attempt()` | It grades the answer against the passages |
-| 4 | `log_attempt(concept="hash merge", passed=false)` | It writes progress, and SM-2 schedules the next review for today |
+| 4 | `log_attempt()`: `concept='hash merge', passed=False` | It writes progress and returns `Logged 'hash merge' as NEEDS REVIEW. Next review: due today.` |
 | 5 | Gemini → final reply | Feedback citing p. 85, then one new question |
 
 Every step records its latency, and the turn records its token usage. A failed model attempt and its fallback appear as separate steps.
@@ -157,12 +157,12 @@ sequenceDiagram
     participant P as get_study_plan()
     S->>A: "My answer is …"
     A->>T: query = concept being tested
-    T-->>A: [Page 79] … [Page 81] … (or LOW CONFIDENCE → re-query)
-    A->>L: concept="hash defaults", passed=false
-    L-->>A: Logged as NEEDS REVIEW, next review today
+    T-->>A: [Page 85] … [Page 84] … (or LOW CONFIDENCE → re-query)
+    A->>L: concept='hash merge', passed=False
+    L-->>A: Logged 'hash merge' as NEEDS REVIEW. Next review: due today.
     A->>P: minutes=15 (when asked to plan)
     P-->>A: due concepts, in order
-    A-->>S: Feedback citing (p. 79) + ONE new question
+    A-->>S: Feedback citing (p. 85) + ONE new question
 ```
 
 The tool loop runs in our own code (`gemini_client.run_tool_loop`). If the model invents a tool name or a tool raises, it receives an error listing the valid tools, and the turn continues instead of crashing.
@@ -340,7 +340,7 @@ The apps also run without installing the package (`pip install -r requirements.t
 
 ```bash
 pip install -e ".[dev]"
-pytest                                   # 181 tests, offline, ~3 s
+pytest                                   # 182 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 

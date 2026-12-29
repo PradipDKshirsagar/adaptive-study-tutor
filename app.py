@@ -113,9 +113,10 @@ def render_header() -> None:
         return
     ui.header(
         "Adaptive Study", "Tutor",
-        "Agentic RAG · Gemini decides when to search the textbook and log your progress",
-        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🧬", "Embed", True), ("🔎", "search_textbook()", True),
-         ("🤖", "Gemini agent", True), ("📝", "log_attempt()", True)],
+        "Agentic RAG · Gemini decides when to search the textbook, log your progress and plan reviews",
+        # the agent comes before its tools: it chooses whether, when and how often to call each one
+        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🧬", "Embed", True), ("🤖", "Gemini agent", True),
+         ("🔎", "search_textbook()", True), ("📝", "log_attempt()", True), ("🗓️", "get_study_plan()", True)],
         first_name=ss.user_obj.first_name,
     )
     if progress is not None:
