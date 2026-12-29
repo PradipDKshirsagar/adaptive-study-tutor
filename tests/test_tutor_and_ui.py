@@ -43,3 +43,10 @@ def test_progress_stats():
     s = ui.progress_stats({"weak_concepts": ["a"], "mastered_concepts": ["b", "c"],
                            "history": [{"passed": False}, {"passed": True}, {"passed": True}]})
     assert s == {"mastered": 2, "weak": 1, "due": 1, "attempts": 3, "accuracy": 67, "streak": 2}
+
+
+def test_lite_grading_rubric_makes_the_passages_the_answer_key():
+    prompt = lite_tutor.build_prompt({"weak_concepts": [], "mastered_concepts": [], "history": []},
+                                     "bio.pdf", [], "four phases", [], [], "mitosis")
+    assert "The PASSAGES are the answer key" in prompt and "Never mark an answer wrong because of outside knowledge" in prompt
+    assert "right in substance" in prompt and "passed=false only when" in prompt

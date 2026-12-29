@@ -272,9 +272,30 @@ def load_index() -> TextbookIndex | None:
                          source=data.get("source", "unknown") if isinstance(data, dict) else "unknown")
 
 
+def is_navigation_page(text: str) -> bool:
+    """Table-of-contents / index text ("Section 8.1: Comments ......... 22").
+
+    Its signature is dot leaders; code never has 10+ dots in a row, so Ruby ranges like 1...10
+    and number-heavy examples are kept. Such chunks match almost every query by keyword but
+    teach nothing, so they are excluded from retrieval (they stay in the index, so the index
+    fingerprint and any saved vectors are unaffected).
+    """
+    return len(re.findall(r"\.{10,}", text)) >= 2 or text.lower().lstrip().startswith(("contents", "table of contents"))
+
+
+def navigation_mask(chunks: list[dict]) -> np.ndarray:
+    """True for chunks to leave out of retrieval (never all of them, for tiny documents)."""
+    mask = np.array([is_navigation_page(c["text"]) for c in chunks], dtype=bool)
+    return mask if not mask.all() else np.zeros(len(chunks), dtype=bool)
+
+
 def search(client: genai.Client, index: TextbookIndex, query: str, top_k: int = 4) -> list[tuple[float, dict]]:
     q = embed_texts(client, [query], "RETRIEVAL_QUERY")[0]
     scores = index.embeddings @ q  # cosine similarity (both sides normalized)
+    if "_skip" not in index.__dict__:
+        index._skip = navigation_mask(index.chunks)
+    scores = np.where(index._skip, -np.inf, scores)
+    top_k = min(top_k, int((~index._skip).sum()))
     k = max(1, min(top_k, len(index)))
     top = np.argpartition(-scores, k - 1)[:k]
     top = top[np.argsort(-scores[top])]

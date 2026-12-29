@@ -89,22 +89,32 @@ sequenceDiagram
 | **Confidence from term coverage + cosine** | A cheap, local signal: does the best passage contain the question's key terms, or sit close in vector space? Words about the tutoring itself ("quiz me", "explain") are ignored, so requests aren't mistaken for missing content. The extra rewrite call happens only when retrieval looks weak, so strong turns still cost one call. |
 | **Flag citations, don't silently fix them** | A second "repair" call would double the cost of every slip. Showing an unverified page in red is cheap, honest, and visible in the trace. |
 | **Schedule replayed from history, not stored** | The SM-2 state is a pure function of the attempt log. Old progress files get a schedule with no migration, it can't drift out of sync, and reset needs no extra code. Replaying a few hundred attempts takes microseconds. |
-| **Tracing by wrapping tools** | Gemini's automatic function calling runs the tools inside the SDK, so there is no hook per model call. Each tool is wrapped with `functools.wraps` (the SDK still builds the same declaration, which a test checks), and the gaps between tool calls are the model's own round-trips. |
+| **Own tool-calling loop instead of the SDK's automatic one** | The agent evaluation caught Gemini calling a tool that doesn't exist (`log_attribute` instead of `log_attempt`). The SDK's automatic function calling raised `KeyError` and the whole turn failed. Retrying would be unsafe because `log_attempt` may already have written progress. The app now runs the loop itself: unknown names and failing tools go back to the model as errors listing the valid tools, so it corrects itself. A regression test replays the exact failure. |
+| **Tracing by wrapping tools** | Each tool is wrapped with `functools.wraps` (the SDK still builds the same declaration, which a test checks), and the gaps between tool calls are the model's own round-trips. |
 | **OIDC via `st.login`** | Real identity (Google), signed session cookie, account chooser on every sign-in; secrets stay in a git-ignored `secrets.toml`. |
 
 ## Evaluation
 
 `python -m evaluation.run_eval` samples chunks from the indexed book, has Gemini write one student-style question per chunk (cached, about 6 API calls), and measures where each retriever ranks the source chunk.
 
-> **Results:** run the harness on your index and paste `evaluation/results.md` here.
+**Baseline results** (RubyNotesForProfessionals.pdf, 16 cases: 8 correct answers, 8 wrong). This run came before the lite grading rubric and before the ambiguous case 213 was reworded; a re-run is pending. Full tables, including every misgraded case, are in `evaluation/agent_results.md`.
 
-| Retriever | Hit@1 | Hit@3 | Hit@5 | MRR@10 | Page Hit@3 |
-|---|---|---|---|---|---|
-| BM25 (sparse) | – | – | – | – | – |
-| Vectors (dense) | – | – | – | – | – |
-| Hybrid (RRF) | – | – | – | – | – |
+| Metric | Lite (1 structured call) | Agentic (function calling) |
+|---|---|---|
+| Grading accuracy | 81% | 93% |
+| False passes (wrong → “correct”) | 0% | 0% |
+| False fails (correct → “wrong”) | 38% | 12% |
+| Citations to retrieved pages | 93% | 100% |
+| Logged exactly once (agent) | – | 100% |
+| Searched before grading (agent) | – | 100% |
+| Model calls / turn | 1.0 | 4.2 |
+| Latency / turn | 6.6 s | 12.3 s |
 
-Synthetic questions are a proxy for real student queries; see the caveats in the generated report.
+What the misgraded cases showed:
+- **Neither tutor passed a wrong answer.** Every error was a false fail, where a correct answer was marked wrong.
+- **Retrieval wasn't the cause.** For all 8 correct answers, the source passage was in the lite tutor's top 4 hits. The lite errors came from the smaller model grading against its own knowledge rather than the passage. That led to the rubric now in the lite prompt: grade against the passages, and pass answers that are right in substance.
+- **One case was the dataset's fault.** Both tutors failed 213-correct because its wording could be read two ways, so it was reworded by hand (marked `human-edited` in the dataset).
+- **Table-of-contents pages were being retrieved.** Contents pages full of dot leaders matched many queries, so they're now skipped at query time.
 
 ## Project structure
 
@@ -123,7 +133,7 @@ grounding.py         Retrieval confidence, query rewriting, citation verificatio
 agent_trace.py       Per-turn tracing: spans, wrapped tools, model-call gaps, token usage
 progress_store.py    Per-user / per-book progress (atomic JSON writes)
 ui/                  Design system (CSS) and reusable components
-evaluation/          Retrieval evaluation harness
+evaluation/          Retrieval evaluation (run_eval.py) and agent evaluation (agent_eval.py)
 tests/               pytest suite (offline, no API calls)
 ```
 
@@ -152,7 +162,7 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 148 tests, offline, ~3 s
+pytest                                   # 170 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 90%)
 ```
 
@@ -169,13 +179,16 @@ Every test runs offline: Gemini is replaced by fakes, and all data files go to a
 - **Resilience:** rate limiting, `retryDelay` parsing, resumable indexing, model fallback, user-facing error messages.
 - **Spaced repetition:** SM-2 intervals and ease, review order, UTC to local-day scheduling (tested in America/Denver), session plans, the agent's planning tool, and the review UI.
 - **Grounding:** confidence scoring, query rewriting and retry, the "don't guess" instruction, citation parsing and flagging, the agent's `LOW CONFIDENCE` signal.
-- **Agent:** one call per turn when retrieval is strong; the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
-- **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection; evaluation metrics.
+- **Agent:** one call per turn when retrieval is strong; the manual tool loop (unknown or failing tools, call IDs, the call budget); the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
+- **Evaluation harnesses:**
+  - retrieval metrics;
+  - agent-eval case generation, one real turn per tutor (with progress isolated), the grading and tool-use metrics, the report, and resuming after errors.
+- **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection.
 
 Not covered, by design (see `.coveragerc`):
 - `tutor_agent.py`, the interactive terminal tutor;
 - `ui/theme.py`, which is pure CSS;
-- `evaluation/run_eval.py main()`, which needs a real API key;
+- the `main()` of both evaluation scripts, which need a real API key (everything they call is tested);
 - the PDF upload button, which `AppTest` can't drive (the extraction and indexing it calls are tested directly).
 
 ## Limitations & roadmap
@@ -185,7 +198,7 @@ Not covered, by design (see `.coveragerc`):
 - Possible next steps:
   - misconception memory (recurring mistakes per concept);
   - tuning the confidence thresholds per book with the evaluation harness;
-  - an evaluation of the agent itself (grading accuracy, tool-call correctness).
+  - hand-labelled cases from real student answers to complement the synthetic agent-eval set.
 
 ## Tech stack
 

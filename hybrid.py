@@ -85,6 +85,7 @@ class HybridIndex:
 
     def __post_init__(self) -> None:
         self.bm25 = BM25([c["text"] for c in self.chunks])
+        self.skip = rag.navigation_mask(self.chunks)  # contents/index pages: kept, but never retrieved
 
     def __len__(self) -> int:
         return len(self.chunks)
@@ -108,7 +109,7 @@ class HybridIndex:
             return h
 
         if use_sparse:
-            sparse = self.bm25.scores(query)
+            sparse = np.where(self.skip, 0.0, self.bm25.scores(query))
             for rank, i in enumerate(_top(sparse, CANDIDATES), start=1):
                 if sparse[i] <= 0:
                     break
@@ -116,8 +117,10 @@ class HybridIndex:
                 h.bm25_rank, h.bm25_score = rank, float(sparse[i])
 
         if use_dense and query_vec is not None and self.has_vectors:
-            cos = self.embeddings @ query_vec
+            cos = np.where(self.skip, -np.inf, self.embeddings @ query_vec)
             for rank, i in enumerate(_top(cos, CANDIDATES), start=1):
+                if self.skip[i]:
+                    break
                 h = add(int(i), rank)
                 h.dense_rank, h.cosine = rank, float(cos[i])
 

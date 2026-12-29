@@ -1,5 +1,7 @@
 import numpy as np
 
+import rag
+
 from hybrid import BM25, RRF_K, HybridIndex, tokenize
 from tests.conftest import CHUNKS, api_error, unit
 
@@ -56,3 +58,28 @@ def test_search_is_hybrid_when_embeddings_work(fake_client):
     idx = HybridIndex(chunks=CHUNKS, source="bio.pdf", embeddings=np.stack([unit(i) for i in range(4)]))
     hits, mode = idx.search(fake_client, "plants and sunlight")
     assert mode == "hybrid" and hits[0].chunk["page"] == 22
+
+
+TOC = {"page": 2, "text": "Chapter 1: Mitosis phases cells 10 ................................ "
+                          "Section 1.1: Mitosis daughter cells 11 ................................ "}
+
+
+def test_contents_pages_are_never_retrieved():
+    import hybrid
+    chunks = [TOC] + CHUNKS
+    idx = hybrid.HybridIndex(chunks=chunks, source="bio.pdf", embeddings=np.stack([unit(0)] + [unit(i) for i in range(4)]))
+    hits = idx.rank("mitosis phases daughter cells", unit(0), top_k=5)
+    assert hits and all(h.chunk["page"] != 2 for h in hits)  # TOC matches every keyword and the vector
+
+
+def test_agent_search_skips_contents_pages_too(fake_client):
+    index = rag.TextbookIndex(chunks=[TOC] + CHUNKS, embeddings=np.stack([unit(0)] + [unit(i) for i in range(4)]),
+                              source="bio.pdf")
+    pages = [c["page"] for _, c in rag.search(fake_client, index, "mitosis", top_k=5)]
+    assert 2 not in pages and len(pages) == 4
+
+
+def test_a_document_that_is_all_contents_is_still_searchable():
+    import hybrid
+    idx = hybrid.HybridIndex(chunks=[TOC], source="toc.pdf")
+    assert [h.chunk["page"] for h in idx.rank("mitosis")] == [2]

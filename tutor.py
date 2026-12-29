@@ -1,4 +1,4 @@
-"""Gemini tutor agent: system prompt, tools, and one chat turn with automatic function calling."""
+"""Gemini tutor agent: system prompt, tools, and one chat turn of function calling (gemini_client.run_tool_loop)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import scheduler
 from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
 from gemini_client import send_with_fallback
 from progress_store import load_progress, record_attempt
-from agent_trace import Tracer, usage
+from agent_trace import Tracer, preview, usage
 
 
 def build_system_prompt(progress: dict, source: str | None) -> str:
@@ -124,17 +124,23 @@ def run_turn(client: genai.Client, history: list[types.Content], user_message: s
         system_instruction=build_system_prompt(load_progress(source, user=user), source),
         tools=tools,
         temperature=0.4,
-        automatic_function_calling=types.AutomaticFunctionCallingConfig(
-            maximum_remote_calls=MAX_TOOL_CALLS_PER_TURN
-        ),
+        # We run the tool loop ourselves (gemini_client.run_tool_loop) so a tool name the model
+        # invents is reported back to it instead of crashing the turn with a KeyError.
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
+    loop = {"tools": tools, "max_tool_calls": MAX_TOOL_CALLS_PER_TURN}
     if tracer is None:
-        response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message)
+        response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message, **loop)
     else:
         start = tracer.now_ms()
+
+        def unknown(name: str, args: dict) -> None:
+            tracer.event("tool", name or "(no name)", ok=False, args=preview(args, 160),
+                         result="unknown tool — the model was told the valid tool names")
         try:
             response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message,
-                                                              on_fallback=tracer.on_fallback)
+                                                              on_fallback=tracer.on_fallback,
+                                                              on_unknown_tool=unknown, **loop)
         except Exception:
             tracer.fill_llm_gaps(start, tracer.now_ms(), CHAT_MODEL, ok=False)
             raise

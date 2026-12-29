@@ -1,0 +1,168 @@
+{
+ "source": "RubyNotesForProfessionals.pdf",
+ "index_fingerprint": "4234e3503f2924f3fc6b9c4a57582af92a5e5151281c718bc059cf51114342ea",
+ "created": "2026-12-29",
+ "cases": [
+  {
+   "chunk": 74,
+   "page": 11,
+   "question": "Do Ruby source files need to be compiled manually before execution?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "74-correct",
+   "answer": "No, you do not need to compile them beforehand because the interpreter handles compilation and execution automatically at runtime.",
+   "label": true
+  },
+  {
+   "chunk": 74,
+   "page": 11,
+   "question": "Do Ruby source files need to be compiled manually before execution?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "74-wrong",
+   "answer": "Yes, developers must always manually compile their Ruby code into a separate binary file before running it.",
+   "label": false
+  },
+  {
+   "chunk": 88,
+   "page": 19,
+   "question": "What is the recommended practice regarding the case equality operator (===)?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "88-correct",
+   "answer": "It is generally advised to avoid using it explicitly because it checks for subsumption rather than equality, which can lead to confusion.",
+   "label": true
+  },
+  {
+   "chunk": 88,
+   "page": 19,
+   "question": "What is the recommended practice regarding the case equality operator (===)?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "88-wrong",
+   "answer": "You should use the case equality operator everywhere because it is the clearest way to test standard equality.",
+   "label": false
+  },
+  {
+   "chunk": 90,
+   "page": 20,
+   "question": "How does the safe navigation operator treat false values compared to nil values?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "90-correct",
+   "answer": "The safe navigation operator only treats nil as empty and will raise an error if it encounters a false value.",
+   "label": true
+  },
+  {
+   "chunk": 90,
+   "page": 20,
+   "question": "How does the safe navigation operator treat false values compared to nil values?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "90-wrong",
+   "answer": "It treats false and nil values identically by safely returning nil without throwing any errors.",
+   "label": false
+  },
+  {
+   "chunk": 150,
+   "page": 53,
+   "question": "Which method can be used to construct a DateTime object from a string while automatically guessing its format?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "150-correct",
+   "answer": "You can use the DateTime.parse method to easily create a date and time from various string formats.",
+   "label": true
+  },
+  {
+   "chunk": 150,
+   "page": 53,
+   "question": "Which method can be used to construct a DateTime object from a string while automatically guessing its format?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "150-wrong",
+   "answer": "You must use the DateTime.now method, which is the only way to convert string representations into dates.",
+   "label": false
+  },
+  {
+   "chunk": 213,
+   "page": 85,
+   "question": "When merging two Ruby hashes using the merge method, which hash values are overwritten if a key exists in both?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "human-edited",
+   "id": "213-correct",
+   "answer": "With hash1.merge(hash2), a key that is in both ends up with hash2's value: the value in hash1, the hash merge is called on, is the one that gets overwritten.",
+   "label": true,
+   "note": "Original wording ('the hash being merged into') could be read two ways; both tutors read it the wrong way."
+  },
+  {
+   "chunk": 213,
+   "page": 85,
+   "question": "When merging two Ruby hashes using the merge method, which hash values are overwritten if a key exists in both?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "213-wrong",
+   "answer": "The values in the argument hash are always overwritten by the original receiver hash values during a merge.",
+   "label": false
+  },
+  {
+   "chunk": 228,
+   "page": 92,
+   "question": "What is the difference between puts and print in Ruby according to the text?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "228-correct",
+   "answer": "Puts automatically adds a line break after printing, whereas print does not include an automatic line break.",
+   "label": true
+  },
+  {
+   "chunk": 228,
+   "page": 92,
+   "question": "What is the difference between puts and print in Ruby according to the text?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "228-wrong",
+   "answer": "Print automatically adds a line break after each output, while puts prints everything on a single line without breaks.",
+   "label": false
+  },
+  {
+   "chunk": 297,
+   "page": 132,
+   "question": "Why is using modules for decorators considered more flexible than inheritance?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "297-correct",
+   "answer": "Modules allow you to mix and match responsibilities in various combinations and support recursive nesting for unlimited responsibilities.",
+   "label": true
+  },
+  {
+   "chunk": 297,
+   "page": 132,
+   "question": "Why is using modules for decorators considered more flexible than inheritance?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "297-wrong",
+   "answer": "Modules restrict objects to a single subclass inheritance tree, preventing any combination of extra behaviors.",
+   "label": false
+  },
+  {
+   "chunk": 363,
+   "page": 167,
+   "question": "Does extending or including a module extend the singleton class in Ruby?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "363-correct",
+   "answer": "No, extending or including a module does not extend the singleton class.",
+   "label": true
+  },
+  {
+   "chunk": 363,
+   "page": 167,
+   "question": "Does extending or including a module extend the singleton class in Ruby?",
+   "generator": "gemini-3.5-flash-lite",
+   "label_source": "generated",
+   "id": "363-wrong",
+   "answer": "Yes, including a module automatically extends the singleton class every time.",
+   "label": false
+  }
+ ]
+}

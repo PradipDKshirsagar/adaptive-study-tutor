@@ -2,9 +2,9 @@
 
 - `span()` times an explicit step (retrieval, prompt building, a generate call).
 - `wrap_tool()` records every call the agent makes to a Python tool (args, result, time).
-  Gemini's automatic function calling runs the tools for us, so the gaps *between*
-  tool calls are the model's own round-trips; `fill_llm_gaps()` turns those gaps into
-  "Gemini call" steps labelled with what the model decided next.
+  The tool loop runs inside one send_with_fallback() call, so the gaps *between* tool calls
+  are the model's own round-trips; `fill_llm_gaps()` turns those gaps into "Gemini call"
+  steps labelled with what the model decided next.
 - `to_dict()` is JSON-safe, so a trace can live in st.session_state and be rendered later.
 """
 

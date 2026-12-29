@@ -13,3 +13,4 @@ lite_chunks.json
 .agents/
 .coverage
 htmlcov/
+evaluation/agent_runs.json

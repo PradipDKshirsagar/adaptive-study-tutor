@@ -1,0 +1,29 @@
+{
+  "lite": {
+    "cases": 16,
+    "errors": 0,
+    "grading_accuracy": 0.8125,
+    "graded_rate": 1.0,
+    "false_pass_rate": 0.0,
+    "false_fail_rate": 0.375,
+    "cited_rate": 0.875,
+    "citation_validity": 0.9286,
+    "avg_llm_calls": 1.0,
+    "avg_latency_s": 6.63
+  },
+  "agent": {
+    "cases": 16,
+    "errors": 1,
+    "grading_accuracy": 0.9333,
+    "graded_rate": 1.0,
+    "false_pass_rate": 0.0,
+    "false_fail_rate": 0.125,
+    "cited_rate": 0.9333,
+    "citation_validity": 1.0,
+    "avg_llm_calls": 4.2,
+    "avg_latency_s": 12.35,
+    "logged_exactly_once": 1.0,
+    "searched_before_grading": 1.0,
+    "avg_tool_calls": 2.2
+  }
+}

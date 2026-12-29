@@ -22,7 +22,7 @@ import hybrid
 import progress_store
 import rag
 from lite_tutor import TutorReply
-from tests.conftest import CHUNKS, FakeModels, api_error, unit
+from tests.conftest import CHUNKS, FakeModels, ScriptedChat, api_error, unit
 
 ROOT = Path(__file__).resolve().parent.parent
 USER = auth.CurrentUser(email="ann@example.com", name="Ann Lee")
@@ -30,23 +30,16 @@ USER = auth.CurrentUser(email="ann@example.com", name="Ann Lee")
 
 # ---------- fixtures & helpers ----------
 
-class FakeChat:
-    """Plays Gemini automatic function calling for app.py: search, grade, then answer."""
-
-    def __init__(self, owner, model, tools):
-        self.owner, self.model, self.tools = owner, model, {t.__name__: t for t in tools}
-
-    def send_message(self, message):
-        if self.model in self.owner.fail:
-            raise self.owner.fail[self.model]
-        self.tools["search_textbook"](query="phases of mitosis")
-        if self.owner.grade is not None:
-            self.tools["log_attempt"](concept="mitosis", passed=self.owner.grade)
-        usage = SimpleNamespace(prompt_token_count=800, candidates_token_count=90, total_token_count=890)
-        return SimpleNamespace(text="Good (p. 10).\n\nWhat happens in anaphase?", usage_metadata=usage)
-
-    def get_history(self):
-        return []
+def fake_chat(owner, model):
+    """app.py's Gemini: search, then (optionally) grade via log_attempt, then answer."""
+    if model in owner.fail:
+        err = owner.fail[model]
+        return SimpleNamespace(send_message=lambda m: (_ for _ in ()).throw(err))
+    script = [[("search_textbook", {"query": "phases of mitosis"})]]
+    if owner.grade is not None:
+        script.append([("log_attempt", {"concept": "mitosis", "passed": owner.grade})])
+    usage = SimpleNamespace(prompt_token_count=800, candidates_token_count=90, total_token_count=890)
+    return ScriptedChat(script + ["Good (p. 10).\n\nWhat happens in anaphase?"], usage=usage)
 
 
 class FakeGemini:
@@ -56,7 +49,7 @@ class FakeGemini:
                                        message="Not quite — there are four phases (p. 10).\n\nName the first phase?")
         self.fail: dict[str, Exception] = {}
         self.grade: bool | None = True
-        self.chats = SimpleNamespace(create=lambda model, config, history: FakeChat(self, model, config.tools))
+        self.chats = SimpleNamespace(create=lambda model, config, history: fake_chat(self, model))
 
 
 @pytest.fixture

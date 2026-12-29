@@ -10,7 +10,7 @@ import tutor
 from agent_trace import Tracer
 from hybrid import HybridIndex
 from lite_tutor import TutorReply
-from tests.conftest import CHUNKS, api_error, unit
+from tests.conftest import CHUNKS, ScriptedChat, api_error, unit
 
 
 def test_wrapped_tools_keep_the_same_gemini_declaration():
@@ -33,28 +33,17 @@ def test_gaps_between_tool_calls_become_labelled_model_calls():
     assert steps[1]["detail"]["pages"] == [10, 31] and "query='mitosis'" in steps[1]["detail"]["args"]
 
 
-class _FakeChat:
-    """Plays Gemini's automatic function calling: calls the tools, then answers."""
-
-    def __init__(self, model, tools, fail):
-        self.model, self.tools, self.fail = model, tools, fail
-
-    def send_message(self, message):
-        if self.model in self.fail:
-            raise api_error(503)
-        by_name = {t.__name__: t for t in self.tools}
-        by_name["search_textbook"](query="mitosis phases")
-        by_name["log_attempt"](concept="mitosis", passed=True)
-        usage = SimpleNamespace(prompt_token_count=900, candidates_token_count=120, total_token_count=1020)
-        return SimpleNamespace(text="Correct (p. 10).", usage_metadata=usage)
-
-    def get_history(self):
-        return ["h"]
-
-
 def _agent_client(fail=()):
-    chats = SimpleNamespace(create=lambda model, config, history: _FakeChat(model, config.tools, set(fail)))
-    return SimpleNamespace(chats=chats)
+    usage = SimpleNamespace(prompt_token_count=900, candidates_token_count=120, total_token_count=1020)
+
+    def create(model, config, history):
+        assert config.automatic_function_calling.disable  # the app runs the tool loop itself
+        if model in fail:
+            return SimpleNamespace(send_message=lambda m: (_ for _ in ()).throw(api_error(503)))
+        return ScriptedChat([[("search_textbook", {"query": "mitosis phases"})],
+                             [("log_attempt", {"concept": "mitosis", "passed": True})],
+                             "Correct (p. 10)."], usage=usage)
+    return SimpleNamespace(chats=SimpleNamespace(create=create))
 
 
 def test_agent_turn_trace_records_model_calls_tools_and_tokens():

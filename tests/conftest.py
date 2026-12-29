@@ -98,3 +98,30 @@ def make_pdf(pages: list[str]) -> bytes:
     out += b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets)
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return out
+
+
+def model_turn(calls=None, text=None, usage=None):
+    """A fake GenerateContentResponse: either function calls [(name, args), ...] or final text."""
+    fcs = [SimpleNamespace(name=n, args=a, id=f"call-{i}") for i, (n, a) in enumerate(calls or [])]
+    return SimpleNamespace(function_calls=fcs or None, text=text, usage_metadata=usage)
+
+
+class ScriptedChat:
+    """Plays the real function-calling protocol: each send_message returns the next scripted turn.
+
+    `script` items are lists of (tool_name, args) to request, or a str for the final reply.
+    Function responses sent back by the app are kept in `responses` for assertions.
+    """
+
+    def __init__(self, script, usage=None):
+        self.script, self.usage, self.sent, self.responses = list(script), usage, [], []
+
+    def send_message(self, message):
+        self.sent.append(message)
+        if isinstance(message, list):
+            self.responses += [p.function_response.response for p in message]
+        step = self.script.pop(0) if self.script else "(done)"
+        return model_turn(text=step, usage=self.usage) if isinstance(step, str) else model_turn(calls=step)
+
+    def get_history(self):
+        return ["history"]

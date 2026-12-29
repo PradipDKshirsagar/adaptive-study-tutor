@@ -8,8 +8,10 @@
 
 from __future__ import annotations
 
+import json
 import os
-from typing import Callable
+from collections.abc import Sequence
+from typing import Any, Callable
 
 from google import genai
 from google.genai import errors, types
@@ -40,6 +42,42 @@ def candidate_models(primary: str) -> list[str]:
     return list(dict.fromkeys(models))
 
 
+UnknownToolFn = Callable[[str, dict], None]
+
+
+def _call_tool(call: Any, tools: dict[str, Callable], on_unknown: UnknownToolFn | None) -> types.Part:
+    """Run one function call and wrap the outcome as a function-response part.
+
+    Unlike the SDK's automatic function calling (which raises KeyError on a tool name the model
+    invented), an unknown name or a failing tool is reported back to the model so it can recover.
+    """
+    name, args = call.name or "", dict(call.args or {})
+    fn = tools.get(name)
+    if fn is None:
+        if on_unknown:
+            on_unknown(name, args)
+        response = {"error": f"Unknown tool '{name}'. Available tools: {', '.join(sorted(tools))}."}
+    else:
+        try:
+            response = {"result": fn(**args)}
+        except Exception as e:  # bad arguments etc. -> let the model see and fix it
+            response = {"error": f"{type(e).__name__}: {e}"}
+    return types.Part.from_function_response(name=name, response=response, id=getattr(call, "id", None))
+
+
+def run_tool_loop(chat: Any, message, tools: Sequence[Callable], max_calls: int,
+                  on_unknown: UnknownToolFn | None = None) -> types.GenerateContentResponse:
+    """Manual function-calling loop: send, run requested tools, send their results, repeat."""
+    by_name = {t.__name__: t for t in tools}
+    response = chat.send_message(message)
+    used = 0
+    while (calls := getattr(response, "function_calls", None)) and used < max_calls:
+        calls = calls[: max_calls - used]
+        used += len(calls)
+        response = chat.send_message([_call_tool(c, by_name, on_unknown) for c in calls])
+    return response
+
+
 def send_with_fallback(
     client: genai.Client,
     primary_model: str,
@@ -47,18 +85,25 @@ def send_with_fallback(
     history: list[types.Content],
     message,
     on_fallback: Callable[[str, str, errors.APIError], None] | None = None,
+    tools: Sequence[Callable] | None = None,
+    max_tool_calls: int = 10,
+    on_unknown_tool: UnknownToolFn | None = None,
 ) -> tuple[types.GenerateContentResponse, list[types.Content], str]:
     """Send one chat message, falling back across models on overload/quota errors.
 
-    Returns (response, updated_history, model_used). A failed attempt never
-    modifies `history`, so the caller can safely retry the same message.
+    With `tools`, function calls are executed by run_tool_loop (pass a config with automatic
+    function calling disabled). Returns (response, updated_history, model_used). A failed attempt
+    never modifies `history`, so the caller can safely retry the same message.
     """
     models = candidate_models(primary_model)
     last_error: errors.APIError | None = None
     for i, model in enumerate(models):
         chat = client.chats.create(model=model, config=config, history=list(history))
         try:
-            response = chat.send_message(message)
+            if tools:
+                response = run_tool_loop(chat, message, tools, max_tool_calls, on_unknown_tool)
+            else:
+                response = chat.send_message(message)
             return response, chat.get_history(), model
         except errors.APIError as e:
             if e.code not in FALLBACK_ON:
@@ -94,6 +139,18 @@ def generate_with_fallback(
     raise last_error
 
 
+def quota_kind(e: Exception) -> str | None:
+    """For a 429: "daily" or "per-minute", from the quota ids Gemini puts in the error details."""
+    if not isinstance(e, errors.APIError) or e.code != 429:
+        return None
+    blob = json.dumps(e.details, default=str) if e.details else str(e.message)
+    if "PerDay" in blob:
+        return "daily"
+    if "PerMinute" in blob:
+        return "per-minute"
+    return None
+
+
 def friendly_error(e: Exception) -> str:
     if isinstance(e, errors.APIError):
         if e.code == 503:
@@ -101,6 +158,9 @@ def friendly_error(e: Exception) -> str:
         if e.code == 404:
             return f"Model not available to this account (404): {e.message}"
         if e.code == 429:
+            if quota_kind(e) == "daily":
+                return ("Daily free-tier quota used up (429) on every model tried. It resets at midnight Pacific "
+                        "time; until then, use a paid key or try again tomorrow.")
             return "Rate limit / quota reached (429) on every model tried. Wait a minute (or check your quota) and try again."
         return f"Gemini API error {e.code}: {e.message}"
     return f"Unexpected error: {e}"

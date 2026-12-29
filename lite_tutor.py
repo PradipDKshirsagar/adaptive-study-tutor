@@ -55,7 +55,7 @@ def pick_focus(progress: dict, index: HybridIndex) -> str:
     due = scheduler.queue(progress)
     if due:
         return due[0]["concept"]
-    chunk = random.choice(index.chunks)
+    chunk = random.choice([c for c, skip in zip(index.chunks, index.skip) if not skip] or index.chunks)
     return " ".join(chunk["text"].split()[:25])
 
 
@@ -96,9 +96,15 @@ PASSAGES FOR THE NEXT QUESTION (focus: {focus})
 {_passages(focus_hits)}
 
 INSTRUCTIONS
-{LOW_CONFIDENCE_RULE if low_confidence else ""}1. If the latest message answers your previous question: grade it against the passages, explain briefly
-   why it is right or wrong citing pages like "(p. 42)", and set graded_answer=true with concept + passed.
-   Reuse an existing concept name from LEARNER STATE when it matches.
+{LOW_CONFIDENCE_RULE if low_confidence else ""}1. If the latest message answers your previous question, grade it with this rubric:
+   - The PASSAGES are the answer key. If they state something, it is correct for this course, even if it
+     differs from what you know in general. Never mark an answer wrong because of outside knowledge.
+   - passed=true when the answer is right in substance: the same meaning in different words, or correct
+     but less detailed than the passage.
+   - passed=false only when it contradicts the passages, answers a different question, or misses the core point.
+   - If the wording could be read two ways, take the reading that makes sense for the question.
+   Then explain briefly why it is right or wrong, citing pages like "(p. 42)", and set graded_answer=true
+   with concept + passed. Reuse an existing concept name from LEARNER STATE when it matches.
 2. If it is a question or a request (e.g. "quiz me"): answer from the passages with page citations; graded_answer=false.
 3. Then ask exactly ONE concise new question, based ONLY on the passages for the next question.
 4. Never invent facts or page numbers not present in the passages. Keep the message under 180 words."""

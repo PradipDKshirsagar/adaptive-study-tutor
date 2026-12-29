@@ -32,6 +32,7 @@ def send(client, config, history, message):
         response, history, model = send_with_fallback(
             client, CHAT_MODEL, config, history, message,
             on_fallback=lambda cur, nxt, e: print(f"  [{cur} unavailable ({e.code}) - trying {nxt}]"),
+            tools=config.tools,  # our own loop: an invented tool name can't crash the session
         )
         return response.text, history
     except errors.APIError as e:
@@ -69,6 +70,7 @@ def run_tutor():
         system_instruction=system_prompt,
         tools=[log_attempt],
         temperature=0.3,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
     history = []
 
