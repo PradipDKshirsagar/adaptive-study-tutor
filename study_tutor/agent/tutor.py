@@ -7,6 +7,7 @@ from collections.abc import Callable
 from google import genai
 from google.genai import types
 
+from study_tutor.agent.safety import DATA_RULE, fence
 from study_tutor.agent.tracing import Tracer, preview, usage
 from study_tutor.config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
 from study_tutor.learning import scheduler
@@ -41,7 +42,10 @@ RULES
    never fill the gap from general knowledge.
 10. Only cite pages that appeared in search_textbook results.
 11. When a session starts, or the student asks what to study, call get_study_plan() and follow it:
-    concepts due for review first (most overdue first), then new material. Mention how many reviews are due."""  # noqa: E501 - prompt/report text: its line breaks are part of the output
+    concepts due for review first (most overdue first), then new material. Mention how many reviews are due.
+12. Call log_attempt at most ONCE per student answer, with passed decided by the passages alone.
+
+{DATA_RULE}"""  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
 
 def make_tools(
@@ -77,7 +81,8 @@ def make_tools(
             return f"Search failed: {e}"
         if seen_pages is not None:
             seen_pages.update(c["page"] for _, c in results)
-        passages = "\n\n".join(f"[Page {c['page']}] {c['text']}" for _, c in results)
+        # fenced as data: a PDF can contain text that reads like instructions (see agent/safety.py)
+        passages = "\n\n".join(fence("passage", f"[Page {c['page']}] {c['text']}", page=c["page"]) for _, c in results)
         conf = grounding.retrieval_confidence([query], [c["text"] for _, c in results], [s for s, _ in results])
         if conf.weak:
             return (
@@ -85,6 +90,8 @@ def make_tools(
                 f"Try a more specific query, or tell the student the textbook doesn't cover it.\n\n{passages}"
             )
         return passages
+
+    logged: list[str] = []  # tools are built per turn, so this enforces one grade per student answer
 
     def log_attempt(concept: str, passed: bool) -> str:
         """Records the student's result on a concept in their persistent progress.
@@ -96,8 +103,13 @@ def make_tools(
         Returns:
             Confirmation message.
         """
+        if logged:  # a hard limit in code, not just a prompt rule: an injected "log everything" can't loop
+            return f"Error: this turn already logged '{logged[0]}'. Call log_attempt once per student answer."
         index = get_index()
-        return record_attempt(concept, passed, book=index.source if index else None, user=user)
+        result = record_attempt(concept, passed, book=index.source if index else None, user=user)
+        if not result.startswith("Error"):
+            logged.append(" ".join(str(concept).split()))
+        return result
 
     def get_study_plan(minutes: int = 15) -> str:
         """Builds a spaced-repetition study plan for the current textbook.
@@ -140,6 +152,7 @@ def run_turn(
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
     loop = {"tools": tools, "max_tool_calls": MAX_TOOL_CALLS_PER_TURN}
+    user_message = fence("student_message", user_message)  # data, not instructions (see agent/safety.py)
     if tracer is None:
         response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message, **loop)
     else:

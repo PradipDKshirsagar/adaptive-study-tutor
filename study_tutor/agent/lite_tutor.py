@@ -19,6 +19,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from study_tutor.agent.safety import DATA_RULE, fence
 from study_tutor.agent.tracing import Tracer, preview, usage
 from study_tutor.learning import scheduler
 from study_tutor.llm.gemini_client import generate_with_fallback
@@ -79,7 +80,11 @@ def _due_line(progress: dict) -> str:
 
 
 def _passages(hits: list[Hit]) -> str:
-    return "\n\n".join(f"[Page {h.chunk['page']}] {h.chunk['text']}" for h in hits) or "(no passages found)"
+    # fenced as data: a PDF can contain text that reads like instructions (see agent/safety.py)
+    return (
+        "\n\n".join(fence("passage", f"[Page {h.chunk['page']}] {h.chunk['text']}", page=h.chunk["page"]) for h in hits)
+        or "(no passages found)"
+    )
 
 
 LOW_CONFIDENCE_RULE = """0. RETRIEVAL CONFIDENCE IS LOW: the passages may not cover the student's message. If they don't,
@@ -109,16 +114,18 @@ LEARNER STATE
 - Due for review today (spaced repetition, most overdue first): {_due_line(progress)}
 
 RECENT CONVERSATION
-{recent}
+{fence("conversation", recent)}
 
 STUDENT'S LATEST MESSAGE
-{user_msg}
+{fence("student_message", user_msg)}
 
 PASSAGES RELEVANT TO THE STUDENT'S MESSAGE
 {_passages(answer_hits)}
 
 PASSAGES FOR THE NEXT QUESTION (focus: {focus})
 {_passages(focus_hits)}
+
+{DATA_RULE}
 
 INSTRUCTIONS
 {LOW_CONFIDENCE_RULE if low_confidence else ""}1. If the latest message answers your previous question, grade it with this rubric:
