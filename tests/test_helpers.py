@@ -129,3 +129,10 @@ def test_mix_counts_which_retriever_found_each_chunk():
     hits = [{"bm25_rank": 1, "dense_rank": 2}, {"bm25_rank": 2, "dense_rank": None}, {"bm25_rank": None, "dense_rank": 1}]
     out = ui._mix(hits)
     assert "both retrievers · 1" in out and "keyword (BM25) only · 1" in out and "vectors only · 1" in out
+
+
+def test_trace_shows_the_graders_reasoning_before_its_verdict():
+    title, lines = ui._trace_lines({"kind": "llm", "name": "gemini-x", "detail": {
+        "decision": "graded “hash merge”: incorrect", "check": "p. 85 says <hash2> wins; the student said hash1."}})
+    assert lines[0] == "reasoning: p. 85 says &lt;hash2&gt; wins; the student said hash1."
+    assert lines[1].startswith("→ graded")

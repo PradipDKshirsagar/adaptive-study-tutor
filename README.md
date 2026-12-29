@@ -13,14 +13,18 @@ It's built as a small but complete AI agent system:
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-178_passing-2EA44F?logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-179_passing-2EA44F?logo=pytest&logoColor=white)
 ![Coverage](https://img.shields.io/badge/coverage-92%25-2EA44F)
 
 ![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
 
-| Sign-in | Dashboard | Retrieval transparency |
-|---|---|---|
-| ![Sign-in](docs/screenshots/signin.png) | ![Home](docs/screenshots/home.png) | ![Retrieved context](docs/screenshots/retrieval.png) |
+| Dashboard: spaced-repetition reviews due | Agent trace: every step of a turn, with the grader's reasoning |
+|---|---|
+| ![Dashboard with SM-2 reviews due](docs/screenshots/home.png) | ![Agent trace panel](docs/screenshots/trace.png) |
+| **Retrieved context: which retriever found each passage** | **Google sign-in** |
+| ![Retrieved context with BM25, cosine and RRF scores](docs/screenshots/retrieval.png) | ![Sign-in](docs/screenshots/signin.png) |
+
+<sub>Screenshots use a demo account and scripted Gemini replies. Retrieval, the planner, grading flow, citation check, progress and trace all ran for real, against the indexed Ruby textbook. There was no API key, so query embeddings were approximated offline; the cosine scores and "found by" mix in the retrieval panel are therefore illustrative.</sub>
 
 **Contents:** [Results](#results-at-a-glance) · [What a student sees](#what-a-student-sees) · [Agent capabilities](#agent-capabilities) · [One turn, step by step](#one-turn-step-by-step) · [Two architectures](#two-architectures-compared) · [Problems found and fixed](#problems-found-by-evaluation-and-fixed) · [Design decisions](#design-decisions) · [Evaluation](#evaluation) · [Getting started](#getting-started) · [Testing](#testing)
 
@@ -42,7 +46,7 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 178, all offline, at 92% coverage with an 88% gate.
+- **Tests:** 179, all offline, at 92% coverage with an 88% gate.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -77,7 +81,7 @@ Light, dark and system themes are supported. You can start a new chat, or reset 
 
 ## One turn, step by step
 
-Here's what the trace panel shows for one graded answer, using step names from the real trace. The question and answer are an illustrative example from the Ruby textbook used in the evaluation.
+Here's what the [trace panel](docs/screenshots/trace.png) shows for one graded answer, using step names from the real trace. The question and answer are an illustrative example from the Ruby textbook used in the evaluation.
 
 > **Tutor:** With `hash1.merge(hash2)`, which value wins for a key that's in both?
 >
@@ -309,7 +313,7 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 178 tests, offline, ~3 s
+pytest                                   # 179 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 

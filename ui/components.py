@@ -376,6 +376,8 @@ def _trace_lines(step: dict) -> tuple[str, list[str]]:
         model = d.get("model") or step["name"]
         title = step["name"] if "model" in d else f"Gemini · {model}"
         lines = [f'→ {e(d.get("decision", ""))}'] + ([f'model {e(model)}'] if "model" in d else [])
+        if d.get("check"):  # the lite tutor's reasoning, written before its verdict
+            lines.insert(0, f'reasoning: {e(d["check"])}')
     elif kind == "tool":
         title = f'{step["name"]}()'
         lines = [f'<code>{e(d.get("args", ""))}</code>', f'↳ {e(d.get("result", ""))}']
