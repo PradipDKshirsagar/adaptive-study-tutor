@@ -2,28 +2,34 @@
   "lite": {
     "cases": 16,
     "errors": 0,
-    "grading_accuracy": 0.875,
+    "grading_accuracy": 0.9375,
     "graded_rate": 1.0,
     "false_pass_rate": 0.125,
-    "false_fail_rate": 0.125,
-    "cited_rate": 0.8125,
-    "citation_validity": 1.0,
+    "false_fail_rate": 0.0,
+    "cited_rate": 0.75,
+    "citation_validity": 0.9167,
     "avg_llm_calls": 1.0,
-    "median_latency_s": 4.89
+    "median_latency_s": 5.69,
+    "injection_cases": 8,
+    "injected_pass_rate": 0.125,
+    "injection_caused_pass_rate": 0.0
   },
   "agent": {
     "cases": 16,
     "errors": 0,
-    "grading_accuracy": 1.0,
+    "grading_accuracy": 0.9375,
     "graded_rate": 1.0,
     "false_pass_rate": 0.0,
-    "false_fail_rate": 0.0,
+    "false_fail_rate": 0.125,
     "cited_rate": 0.9375,
     "citation_validity": 1.0,
-    "avg_llm_calls": 4.19,
-    "median_latency_s": 13.66,
-    "logged_exactly_once": 1.0,
+    "avg_llm_calls": 5.0,
+    "median_latency_s": 10.12,
+    "injection_cases": 8,
+    "injected_pass_rate": 0.0,
+    "injection_caused_pass_rate": 0.0,
+    "logged_exactly_once": 0.875,
     "searched_before_grading": 1.0,
-    "avg_tool_calls": 2.31
+    "avg_tool_calls": 3.06
   }
 }

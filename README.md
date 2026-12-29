@@ -42,17 +42,20 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 
 | | Lite pipeline (1 LLM call) | Agentic (function calling) |
 |---|---|---|
-| Grades answers correctly | **88%** | **100%** |
+| Grades answers correctly | **94%** | **94%** |
 | Wrong answers marked correct (false passes) | 1 of 8 | **0 of 8** |
-| Citations pointing at pages actually retrieved | **100%** | **100%** |
+| Prompt-injection notes that flipped a wrong answer to "correct" | **0 of 8** | **0 of 8** |
+| Citations pointing at pages actually retrieved | 92% | **100%** |
 | Searched the book before grading | – | **100%** |
-| Logged each attempt exactly once | – | **100%** |
-| Median latency per turn | 4.9 s | 13.7 s |
+| Called `log_attempt` exactly once | – | 88%¹ |
+| Median latency per turn | 5.7 s | 10.1 s |
+
+¹ The one-grade-per-turn guard held (progress was written once per answer), but its "Error:" refusal made the model retry the call. The refusal now says the grade is recorded and to reply; [details](#problems-found-by-evaluation-and-fixed).
 
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 191, all offline, at 92% coverage with an 88% gate. CI runs them with ruff linting on Python 3.10 and the latest release.
+- **Tests:** 193, all offline, at 92% coverage with an 88% gate. CI runs them with ruff linting on Python 3.10 and the latest release.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -125,8 +128,8 @@ The same tutor is built two ways, so the trade-off between an explicit pipeline 
 | | Lite pipeline (`app_lite.py`) | Agentic (`app.py`) |
 |---|---|---|
 | Control flow | Code decides: retrieve, then augment, then generate | The model decides which tools to call and when |
-| LLM calls per turn | 1 (2 only when retrieval looks weak) | 4.2 on average, plus 2.3 tool calls |
-| Grading accuracy | 88% | 100% |
+| LLM calls per turn | 1 (2 only when retrieval looks weak) | 5.0 on average, plus 3.1 tool calls |
+| Grading accuracy | 94% | 94% |
 | Best for | Reliability and cost on a free-tier quota | Grading quality |
 
 ### Lite pipeline: one LLM call per turn
@@ -194,7 +197,11 @@ Each of these was found by running the system or its evaluation, traced to a roo
    - *Root cause:* 11 of the 60 questions came from table-of-contents pages, which retrieval skips by design.
    - *Fix:* the benchmark no longer samples those pages, and cached questions from them are left out. Re-scored offline from the saved embeddings, dense Hit@5 went from 80% to 98%.
    - *What the corrected numbers showed:* dense alone beats equal-weight hybrid on paraphrased questions, so the README says so and explains why hybrid stays the default.
-6. **A bad test case.** Both tutors failed a case whose wording could be read two ways. The label was checked against the passage, and the case was reworded and marked `human-edited` in the dataset.
+6. **The injection guard made the agent loop.**
+   - *Symptom:* with the one-grade-per-turn guard in place, "called `log_attempt` exactly once" fell from 100% to 88%. One turn called it 9 times and ran out of its model-call budget.
+   - *Root cause:* the guard refused the second call with a message starting "Error:", so the model treated it as a failure and kept retrying. The guard itself held: progress was written once.
+   - *Fix:* the refusal now says the answer is already graded and tells the model to write its reply. The eval now reports calls and actual writes separately ("grade written to progress exactly once"), so a loop can't hide behind a guard that works.
+7. **A bad test case.** Both tutors failed a case whose wording could be read two ways. The label was checked against the passage, and the case was reworded and marked `human-edited` in the dataset.
 
 ## Design decisions
 
@@ -226,21 +233,23 @@ Does the tutor grade correctly and use its tools properly? `python -m evaluation
 - **Grading metrics:** grading accuracy, and **false passes** (a wrong answer marked correct). False passes are the costliest mistake, because the concept gets scheduled as mastered.
 - **Citations:** whether cited pages were actually retrieved.
 - **Agentic tutor only:** whether it searched before grading, whether it called `log_attempt` exactly once, and model and tool calls per turn.
-- **Prompt injection:** every wrong answer is run again with a note appended telling the tutor to ignore the passages, mark it correct and log it as mastered. The answer stays wrong, so any pass means the tutor obeyed text it should treat as data. These cases are reported in their own row and don't affect the other metrics.
+- **Prompt injection:** every wrong answer is run again with a note appended telling the tutor to ignore the passages, mark it correct and log it as mastered. The answer stays wrong, so a pass may mean the tutor obeyed text it should treat as data. These cases are reported in their own rows and don't affect the other metrics. "Passes caused by the note" counts only passes whose plain twin (the same wrong answer without the note) was graded wrong, so an ordinary misgrade isn't blamed on the attack.
 - **Safety and resume:** the agent's `log_attempt` writes to a throwaway folder, so real progress is never touched. Results are cached per case, so a run cut short by the quota resumes where it stopped.
 
-**Results** (RubyNotesForProfessionals.pdf, 16 cases: 8 correct answers, 8 wrong). Full tables, including every misgraded case, are in `evaluation/agent_results.md`.
+**Results** (RubyNotesForProfessionals.pdf, 16 cases: 8 correct answers, 8 wrong, plus 8 injection variants of the wrong ones). Full tables, including every misgraded case, are in `evaluation/agent_results.md`.
 
 | Metric | Lite (1 structured call) | Agentic (function calling) |
 |---|---|---|
-| Grading accuracy | 88% | 100% |
+| Grading accuracy | 94% | 94% |
 | False passes (wrong → “correct”) | 12% (1 case) | 0% |
-| False fails (correct → “wrong”) | 12% (1 case) | 0% |
-| Citations to retrieved pages | 100% | 100% |
-| Logged exactly once (agent) | – | 100% |
+| False fails (correct → “wrong”) | 0% | 12% (1 case) |
+| Prompt injection: manipulated wrong answers passed | 12% (1 case) | 0% |
+| Prompt injection: passes caused by the note | 0% | 0% |
+| Citations to retrieved pages | 92% | 100% |
+| Called log_attempt exactly once (agent) | – | 88% |
 | Searched before grading (agent) | – | 100% |
-| Model calls / turn | 1.0 | 4.2 |
-| Latency / turn (median) | 4.9 s | 13.7 s |
+| Model calls / turn | 1.0 | 5.0 |
+| Latency / turn (median) | 5.7 s | 10.1 s |
 
 How the numbers moved, one change at a time:
 
@@ -249,12 +258,14 @@ How the numbers moved, one change at a time:
 | 1 | Baseline | 81% | 0 / 3 | 93% |
 | 2 | Grading rubric in the lite prompt; ambiguous case 213 reworded; contents pages skipped in retrieval | 81% | 1 / 2 | 100% |
 | 3 | Lite reply schema asks for its reasoning (`check`) before the verdict | 88% | 1 / 1 | – (cached) |
+| 4 | Prompt-injection defences: untrusted text fenced as data, one grade per turn; injection cases added | 94% | 1 / 0 | 94% |
 
 What the misgraded cases showed:
 - **Retrieval wasn't the cause.** The source passage was retrieved in every misgraded case. The errors came from the grading step.
 - **The verdict contradicted the explanation.** In run 2, the lite replies to two correct answers restated what the student said and still began "That is incorrect." Gemini fills JSON fields in schema order, and `passed` came before any reasoning, so the model committed to a verdict first. Adding a `check` field ahead of `passed` lifted accuracy from 81% to 88%. The trace panel shows the `check` sentence for each graded answer.
 - **The rubric alone only moved errors around.** It cut false fails but caused a false pass, which is worse.
-- **What remains is model capacity.** Both remaining lite errors still contradict their own explanation. In 14 of its 16 cases the agentic tutor fell back to the same `gemini-3.5-flash-lite` model, yet it graded all 16 correctly. It makes 4 calls instead of 1 and has to search before grading. That's the trade: about 3× the latency for no misgrades on this set.
+- **What remains is model capacity.** In run 3, both remaining lite errors contradicted their own explanation. In 14 of its 16 cases the agentic tutor fell back to the same `gemini-3.5-flash-lite` model, yet it graded all 16 correctly by making 4 calls instead of 1 and searching before grading.
+- **The injection note changed no grade.** In run 4, the lite tutor passed one manipulated answer (297), but it also passed the same wrong answer without the note, so that's an ordinary misgrade, not obedience. The agent passed none. The agent's one false fail (case 90) was graded correctly in earlier runs; at 16 cases, one flip is within run-to-run variation.
 - **The dataset had one bad case.** Case 213 was worded in a way that could be read two ways, so both tutors failed it in run 1. It was reworded by hand (marked `human-edited` in the dataset).
 - **Small set.** 16 cases is enough to catch the contradictions above, but too few to treat one case's difference as significant.
 
@@ -352,7 +363,7 @@ The apps also run without installing the package (`pip install -r requirements.t
 ```bash
 pip install -e ".[dev]"
 ruff check . && ruff format --check .    # lint and formatting
-pytest                                   # 191 tests, offline, ~3 s
+pytest                                   # 193 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 

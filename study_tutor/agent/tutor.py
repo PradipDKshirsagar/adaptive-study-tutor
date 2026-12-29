@@ -104,7 +104,11 @@ def make_tools(
             Confirmation message.
         """
         if logged:  # a hard limit in code, not just a prompt rule: an injected "log everything" can't loop
-            return f"Error: this turn already logged '{logged[0]}'. Call log_attempt once per student answer."
+            # Worded as a completed step, not an error: an "Error:" made the model retry until the call budget ran out.
+            return (
+                f"Already recorded: this answer was graded as '{logged[0]}', and only one grade is kept per answer. "
+                "Do not call log_attempt again this turn; write your reply to the student now."
+            )
         index = get_index()
         result = record_attempt(concept, passed, book=index.source if index else None, user=user)
         if not result.startswith("Error"):
