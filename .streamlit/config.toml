@@ -1,0 +1,33 @@
+# Adaptive Study Tutor — "Aurora" theme. Light and dark palettes follow the OS
+# setting (switch manually under ⋮ → Settings → Theme).
+
+[theme]
+font = "sans-serif"
+baseRadius = "0.85rem"
+buttonRadius = "0.7rem"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#6D5EF5"
+backgroundColor = "#F7F7FC"
+secondaryBackgroundColor = "#EEEEF8"
+textColor = "#191B2E"
+borderColor = "#E1E2F0"
+linkColor = "#6D5EF5"
+
+[theme.light.sidebar]
+backgroundColor = "#F1F0FA"
+
+[theme.dark]
+primaryColor = "#8B7CFF"
+backgroundColor = "#0B0D17"
+secondaryBackgroundColor = "#161A2B"
+textColor = "#E9EAF5"
+borderColor = "#262B42"
+linkColor = "#A9A0FF"
+
+[theme.dark.sidebar]
+backgroundColor = "#0F1220"
+
+[client]
+toolbarMode = "minimal"

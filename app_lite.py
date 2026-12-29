@@ -1,0 +1,209 @@
+"""Adaptive Study Tutor — Lite (hybrid RAG, one LLM call per turn).
+
+Run with:  streamlit run app_lite.py
+"""
+
+from __future__ import annotations
+
+import os
+
+import streamlit as st
+from google import genai
+from google.genai import errors
+
+import hybrid
+import rag
+from gemini_client import friendly_error, make_client
+from lite_tutor import run_turn
+from progress_store import load_progress, record_attempt, reset_progress
+from ui import components as ui
+from auth import require_user, user_card
+from ui.theme import inject_css
+
+st.set_page_config(page_title="Study Tutor Lite", page_icon="🎓", layout="wide")
+
+AVATARS = {"assistant": "🎓"}
+
+
+@st.cache_resource(show_spinner=False)
+def get_client() -> genai.Client:
+    # Short retries (~1s + 2s) so a busy model fails fast and we fall back to the next one.
+    return make_client(api_key=os.environ["GEMINI_API_KEY"], attempts=3, initial_delay=1.0, max_delay=4.0)
+
+
+def init_state() -> None:
+    ss = st.session_state
+    ss.setdefault("messages", [])  # {"role", "content", "meta"?}
+    if "index" not in ss:
+        ss.index = hybrid.load_hybrid_index()
+
+
+# ---------------- sidebar ----------------
+
+def sidebar(client: genai.Client) -> None:
+    ss = st.session_state
+    with st.sidebar:
+        ui.brand("Study Tutor", "LITE · HYBRID RAG")
+        user_card(st.session_state.user_obj)
+        st.divider()
+        ui.section("📖 Textbook")
+        uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
+
+        if st.button("Index PDF · instant & local", type="primary", icon="⚡",
+                     disabled=uploaded is None, width="stretch"):
+            bar = st.progress(0.0, text="Extracting…")
+            try:
+                pages = rag.extract_pages(uploaded, lambda f, m: bar.progress(f, text=m))
+                if not pages:
+                    raise ValueError("No extractable text found (scanned PDF? needs OCR).")
+                chunks = rag.build_chunks(pages)
+                hybrid.save_chunks(chunks, uploaded.name)
+                ss.index = hybrid.load_hybrid_index()
+                ss.messages = []
+                bar.progress(1.0, text=f"BM25 index ready: {len(chunks)} chunks")
+            except Exception as e:
+                st.error(str(e))
+
+        idx = ss.index
+        if idx:
+            ui.book_card(idx.source, len(idx), len({c["page"] for c in idx.chunks}),
+                         *(("hybrid", "🔀 Hybrid · BM25 + vectors") if idx.has_vectors else ("sparse", "🔤 Keyword · BM25 only")))
+            if not idx.has_vectors and st.button(
+                    "Add semantic vectors", icon="🧬", width="stretch",
+                    help="Optional. Embeds chunks with gemini-embedding-001 to enable hybrid retrieval. "
+                         "Paced for the free tier and resumable."):
+                build_vectors(client, idx)
+        else:
+            st.caption("No textbook indexed yet.")
+
+        st.divider()
+        ui.section("🧠 Progress")
+        book = idx.source if idx else None
+        progress = load_progress(book, user=ss.user)
+        ui.concept_groups(progress)
+        if book and (progress["history"] or progress["weak_concepts"] or progress["mastered_concepts"]):
+            st.write("")
+            with st.popover("Reset progress", icon="🗑️", width="stretch"):
+                st.caption(f"Deletes all concepts and history for **{book}**.")
+                if st.button("Yes, reset", type="primary", key="confirm_reset"):
+                    reset_progress(book, user=ss.user)
+                    st.rerun()
+
+        st.divider()
+        ui.section("⚙️ Session")
+        if st.button("Start new chat", icon="✨", width="stretch"):
+            ss.messages = []
+            st.rerun()
+
+
+def build_vectors(client: genai.Client, idx: hybrid.HybridIndex) -> None:
+    with st.status("Embedding chunks…", expanded=True) as status:
+        st.caption(f"Paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min (free tier). Resumes if interrupted.")
+        bar = st.progress(0.0)
+        try:
+            rag.embed_chunks(client, idx.chunks, idx.source,
+                             on_progress=lambda f, m: bar.progress(min(max((f - 0.15) / 0.85, 0.0), 1.0), text=m))
+            st.session_state.index = hybrid.load_hybrid_index()
+            status.update(label="Vectors ready — hybrid retrieval on", state="complete")
+            st.rerun()
+        except errors.APIError as e:
+            status.update(label="Embedding paused", state="error")
+            st.warning(f"{friendly_error(e)}\n\nProgress saved. BM25 still works; click again to resume.")
+
+
+# ---------------- main area ----------------
+
+def render_header() -> None:
+    idx = st.session_state.index
+    vectors = bool(idx and idx.has_vectors)
+    ui.header(
+        "Study Tutor", "Lite",
+        "Hybrid RAG tutor · one LLM call per turn · resilient to a busy Gemini",
+        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🔤", "BM25", True), ("🧬", "Vectors", vectors),
+         ("🔀", "RRF fusion", vectors), ("✨", "Gemini", True), ("🎯", "Feedback", True)],
+        first_name=st.session_state.user_obj.first_name,
+    )
+    if idx:
+        ui.stat_cards(load_progress(idx.source, user=st.session_state.user))
+
+
+def render_meta(meta: dict, key: str) -> None:
+    mode = meta["mode"]
+    items = [
+        ("gray", f"⚡ {meta['model']}"),
+        ("violet" if mode == "hybrid" else "orange", "🔀 hybrid" if mode == "hybrid" else "🔤 BM25"),
+        ("gray", f"⏱ {meta['latency']:.1f}s"),
+    ]
+    if meta.get("logged"):
+        items.append(("green" if meta.get("passed") else "red", f"{'✅' if meta.get('passed') else '🔁'} {meta['logged']}"))
+    ui.meta_badges(items)
+    ui.retrieval_panel(meta["hits"], meta.get("n_answer"))
+
+
+def chat(client: genai.Client) -> None:
+    ss = st.session_state
+    render_header()
+
+    quick = None
+    if not ss.messages:
+        progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
+        quick = ui.hero(ss.index is not None, progress["weak_concepts"])
+
+    me = ss.user_obj
+    for i, m in enumerate(ss.messages):
+        if m["role"] == "user":
+            ui.user_bubble(m["content"], me.initials, me.picture)
+            continue
+        with st.container(key=f"tutor_{i}"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+            ui.tutor_reply(m["content"], key=str(i))
+            if m.get("meta"):
+                render_meta(m["meta"], key=str(i))
+
+    typed = st.chat_input("Answer the question or ask the tutor…", disabled=ss.index is None)
+    prompt = typed or quick
+    if not prompt:
+        return
+
+    ui.user_bubble(prompt, me.initials, me.picture)
+
+    with st.container(key="pending"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+        with st.spinner("Retrieving passages → fusing rankings → generating feedback…"):
+            try:
+                result = run_turn(client, ss.index, load_progress(ss.index.source, user=ss.user), ss.messages, prompt)
+            except Exception as e:
+                st.error(f"⚠️ {friendly_error(e)}\n\nYour message wasn't lost — send it again.")
+                return
+
+    r = result.reply
+    logged = None
+    if r.graded_answer and r.concept.strip():
+        record_attempt(r.concept, r.passed, book=ss.index.source, user=ss.user)
+        logged = r.concept
+
+    meta = {
+        "model": result.model, "mode": result.retrieval_mode, "latency": result.latency_s,
+        "logged": logged, "passed": r.passed, "n_answer": result.n_answer_hits,
+        "hits": [{"page": h.chunk["page"], "text": h.chunk["text"], "rrf": h.rrf,
+                  "bm25_rank": h.bm25_rank, "bm25_score": h.bm25_score,
+                  "dense_rank": h.dense_rank, "cosine": h.cosine} for h in result.hits],
+    }
+    ss.messages.append({"role": "user", "content": prompt})
+    ss.messages.append({"role": "assistant", "content": r.message, "meta": meta})
+    st.rerun()  # refresh sidebar + stats immediately
+
+
+def main() -> None:
+    inject_css()
+    if not os.environ.get("GEMINI_API_KEY"):
+        st.error("`GEMINI_API_KEY` is not set. Export it in your shell and restart the app.")
+        st.stop()
+    user = require_user("Study Tutor Lite")
+    st.session_state.user = user.email
+    st.session_state.user_obj = user
+    client = get_client()
+    init_state()
+    sidebar(client)
+    chat(client)
+
+
+main()

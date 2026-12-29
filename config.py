@@ -1,0 +1,24 @@
+"""Central configuration for the Adaptive Study Tutor."""
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+
+CHAT_MODEL = "gemini-3.5-flash"
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIM = 768
+EMBED_BATCH_SIZE = 50
+# Free tier counts EACH text in a batch as one request: 100/min. Raise this on a paid plan.
+EMBED_REQUESTS_PER_MINUTE = int(os.environ.get("EMBED_RPM", "95"))
+EMBED_MAX_RETRIES = 8
+
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 150
+
+CHUNKS_FILE = BASE_DIR / "textbook_chunks.json"
+EMBEDDINGS_FILE = BASE_DIR / "textbook_embeddings.npy"
+PROGRESS_DIR = BASE_DIR / "progress"  # one JSON file per textbook
+CHECKPOINT_FILE = BASE_DIR / ".index_checkpoint.npz"  # resumable partial embeddings
+
+MAX_TOOL_CALLS_PER_TURN = 10

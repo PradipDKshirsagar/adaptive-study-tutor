@@ -1,0 +1,13 @@
+.venv/
+.env
+__pycache__/
+progress/
+progress.json
+textbook_chunks.json
+textbook_embeddings.npy
+.index_checkpoint*.npz
+lite_chunks.json
+.streamlit/secrets.toml
+.pytest_cache/
+.claude/
+.agents/
