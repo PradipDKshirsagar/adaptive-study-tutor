@@ -63,7 +63,7 @@ def concept_groups(progress: dict) -> None:
           f'<b>Mastery</b><br><span class="ast-dot" style="background:#10B981"></span>{len(mastered)} mastered<br>'
           f'<span class="ast-dot" style="background:#F43F5E"></span>{len(weak)} to review</div></div>')
     for label, items, kind, icon in (("Needs review", weak, "weak", "↻"), ("Mastered", mastered, "mastered", "✓")):
-        pills = "".join(f'<span class="ast-pill {kind}">{icon} {html.escape(c)}</span>' for c in items)
+        pills = "".join(f'<span class="ast-pill {kind}"><i aria-hidden="true">{icon}</i>{html.escape(c)}</span>' for c in items)
         _html(f'<div class="ast-group-label">{label}</div>'
               + (f'<div class="ast-pills">{pills}</div>' if items else '<div class="ast-empty">Nothing yet.</div>'))
 
@@ -136,9 +136,9 @@ def hero(has_index: bool, weak: Sequence[str]) -> str | None:
         _html('<div class="ast-glass ast-hero"><h3>Let’s get you set up</h3><p>Upload a PDF textbook in the sidebar and '
               'click <b>Index PDF</b>. Your tutor will quiz you from it, cite pages, and remember what you struggle with.</p></div>')
         return None
-    _html('<div class="ast-glass ast-hero"><div class="ast-eyebrow">Ready when you are</div>'
-          '<h3>What would you like to study today?</h3><p>Every answer is grounded in passages retrieved from your '
-          'textbook — with page citations you can check.</p></div>')
+    # Kept to one line so the header, stats and quick-starts all fit above the fold.
+    _html('<div class="ast-eyebrow">Ready when you are</div><div class="ast-home-lead">Pick a start below or type '
+          'in the box — every answer is grounded in your textbook, with page citations you can check.</div>')
     cards = [("🎯", "Quiz me", "A question on an important concept.", "Quiz me on an important concept from the textbook.")]
     if weak:
         cards.append(("🔁", "Drill a weak spot", f"Review “{weak[0][:40]}”, then a question.",
@@ -155,7 +155,43 @@ def hero(has_index: bool, weak: Sequence[str]) -> str | None:
     return chosen
 
 
+def scroll_to_top() -> None:
+    """With a chat input on the page, Streamlit sticks the main area to the bottom, which
+    pushes the header off-screen on the empty home view. Pin it back to the top."""
+    st.html(
+        "<script>(() => { const top = () => document.querySelectorAll("
+        "'[data-testid=\"stAppScrollToBottomContainer\"], [data-testid=\"stMain\"]')"
+        ".forEach(el => { el.scrollTop = 0; });"
+        " [0, 120, 400, 900].forEach(ms => setTimeout(top, ms)); })();</script>",
+        unsafe_allow_javascript=True,
+    )
+
+
+def compact_header(title: str, accent: str, kind: str, mode: str, progress: dict | None) -> None:
+    """Slim one-line header shown once a conversation has started."""
+    mini = ""
+    if progress is not None:
+        s = progress_stats(progress)
+        acc = "—" if s["accuracy"] is None else f'{s["accuracy"]}%'
+        mini = (f'<div class="ast-mini" aria-label="Progress"><span>✅ {s["mastered"]} mastered</span>'
+                f'<span>🔁 {s["weak"]} to review</span><span>🎯 {acc}</span><span>🔥 {s["streak"]}</span></div>')
+    _html(f'<div class="ast-glass ast-compact"><div class="ast-compact-title">{html.escape(title)} '
+          f'<span class="ast-grad-text">{html.escape(accent)}</span>'
+          f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>{mini}</div>')
+
+
 # ---------------- chat ----------------
+
+def result_banner(passed: bool, concept: str) -> None:
+    """Big, unmissable verdict at the top of a graded reply."""
+    c = html.escape(concept)
+    if passed:
+        _html(f'<div class="ast-result pass" role="status"><div class="ico" aria-hidden="true">✓</div><div>'
+              f'<b>Correct</b><span class="sub">“{c}” moved to Mastered</span></div></div>')
+    else:
+        _html(f'<div class="ast-result fail" role="status"><div class="ico" aria-hidden="true">↻</div><div>'
+              f'<b>Not quite</b><span class="sub">“{c}” added to Needs review — you’ll see it again</span></div></div>')
+
 
 def user_bubble(text: str, initials: str, picture: str | None = None) -> None:
     avatar = (f'<img class="ast-avatar-sm" src="{html.escape(picture, quote=True)}" alt="" referrerpolicy="no-referrer">'

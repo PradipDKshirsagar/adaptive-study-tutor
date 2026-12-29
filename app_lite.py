@@ -114,8 +114,13 @@ def build_vectors(client: genai.Client, idx: hybrid.HybridIndex) -> None:
 # ---------------- main area ----------------
 
 def render_header() -> None:
-    idx = st.session_state.index
+    ss = st.session_state
+    idx = ss.index
     vectors = bool(idx and idx.has_vectors)
+    if ss.messages:  # mid-conversation: give the chat the space
+        ui.compact_header("Study Tutor", "Lite", *(("hybrid", "🔀 Hybrid") if vectors else ("sparse", "🔤 BM25")),
+                          load_progress(idx.source, user=ss.user) if idx else None)
+        return
     ui.header(
         "Study Tutor", "Lite",
         "Hybrid RAG tutor · one LLM call per turn · resilient to a busy Gemini",
@@ -134,8 +139,6 @@ def render_meta(meta: dict, key: str) -> None:
         ("violet" if mode == "hybrid" else "orange", "🔀 hybrid" if mode == "hybrid" else "🔤 BM25"),
         ("gray", f"⏱ {meta['latency']:.1f}s"),
     ]
-    if meta.get("logged"):
-        items.append(("green" if meta.get("passed") else "red", f"{'✅' if meta.get('passed') else '🔁'} {meta['logged']}"))
     ui.meta_badges(items)
     ui.retrieval_panel(meta["hits"], meta.get("n_answer"))
 
@@ -148,6 +151,7 @@ def chat(client: genai.Client) -> None:
     if not ss.messages:
         progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
         quick = ui.hero(ss.index is not None, progress["weak_concepts"])
+        ui.scroll_to_top()
 
     me = ss.user_obj
     for i, m in enumerate(ss.messages):
@@ -155,6 +159,8 @@ def chat(client: genai.Client) -> None:
             ui.user_bubble(m["content"], me.initials, me.picture)
             continue
         with st.container(key=f"tutor_{i}"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+            if (m.get("meta") or {}).get("logged"):
+                ui.result_banner(m["meta"]["passed"], m["meta"]["logged"])
             ui.tutor_reply(m["content"], key=str(i))
             if m.get("meta"):
                 render_meta(m["meta"], key=str(i))

@@ -1,5 +1,5 @@
 # Adaptive Study Tutor — "Aurora" theme. Light and dark palettes follow the OS
-# setting (switch manually under ⋮ → Settings → Theme).
+# setting by default; users switch System / Light / Dark from the ⋮ menu (top right).
 
 [theme]
 font = "sans-serif"
@@ -30,4 +30,6 @@ linkColor = "#A9A0FF"
 backgroundColor = "#0F1220"
 
 [client]
-toolbarMode = "minimal"
+# "viewer" keeps the ⋮ menu (Settings → theme: System / Light / Dark) but hides
+# developer buttons (Rerun, Deploy). "minimal" would hide the theme picker too.
+toolbarMode = "viewer"

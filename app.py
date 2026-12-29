@@ -98,8 +98,12 @@ def render_sidebar(client: genai.Client) -> None:
             st.rerun()
 
 
-def render_chat(client: genai.Client) -> None:
+def render_header() -> None:
     ss = st.session_state
+    progress = load_progress(ss.index.source, user=ss.user) if ss.index else None
+    if ss.messages:  # mid-conversation: slim header so the chat gets the space
+        ui.compact_header("Adaptive Study", "Tutor", "dense", "🤖 Agentic", progress)
+        return
     ui.header(
         "Adaptive Study", "Tutor",
         "Agentic RAG · Gemini decides when to search the textbook and log your progress",
@@ -107,13 +111,25 @@ def render_chat(client: genai.Client) -> None:
          ("🤖", "Gemini agent", True), ("📝", "log_attempt()", True)],
         first_name=ss.user_obj.first_name,
     )
-    if ss.index:
-        ui.stat_cards(load_progress(ss.index.source, user=ss.user))
+    if progress is not None:
+        ui.stat_cards(progress)
+
+
+def last_logged(book: str | None, seen: int) -> dict:
+    """The attempt log_attempt() recorded during this turn, if any (the last one wins)."""
+    new = load_progress(book, user=st.session_state.user)["history"][seen:]
+    return {"logged": new[-1]["concept"], "passed": new[-1]["passed"]} if new else {}
+
+
+def render_chat(client: genai.Client) -> None:
+    ss = st.session_state
+    render_header()
 
     quick = None
     if not ss.messages:
         progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
         quick = ui.hero(ss.index is not None, progress["weak_concepts"])
+        ui.scroll_to_top()
 
     me = ss.user_obj
     for i, m in enumerate(ss.messages):
@@ -121,6 +137,8 @@ def render_chat(client: genai.Client) -> None:
             ui.user_bubble(m["content"], me.initials, me.picture)
             continue
         with st.container(key=f"tutor_{i}"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+            if (m.get("meta") or {}).get("logged"):
+                ui.result_banner(m["meta"]["passed"], m["meta"]["logged"])
             ui.tutor_reply(m["content"], key=str(i))
             if m.get("meta"):
                 meta = m["meta"]
@@ -141,11 +159,12 @@ def render_chat(client: genai.Client) -> None:
         meta = None
         with st.spinner("Thinking… (retries automatically if Gemini is busy)"):
             t0 = time.perf_counter()
+            book = ss.index.source if ss.index else None
+            seen = len(load_progress(book, user=ss.user)["history"])
             try:
                 tools = make_tools(client, lambda: st.session_state.index, user=ss.user)
-                reply, ss.history, model = run_turn(client, ss.history, prompt, tools,
-                                                    ss.index.source if ss.index else None, user=ss.user)
-                meta = {"model": model, "latency": time.perf_counter() - t0}
+                reply, ss.history, model = run_turn(client, ss.history, prompt, tools, book, user=ss.user)
+                meta = {"model": model, "latency": time.perf_counter() - t0, **last_logged(book, seen)}
             except Exception as e:  # history is untouched on failure, so resending is safe
                 reply = f"⚠️ {friendly_error(e)}"
         st.markdown(reply)
