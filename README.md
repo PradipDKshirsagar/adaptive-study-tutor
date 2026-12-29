@@ -1,1 +1,159 @@
-# adaptive-study-tutor
+# 🎓 Adaptive Study Tutor
+
+**Upload a PDF textbook and get an AI tutor that quizzes you, cites the exact page, and keeps drilling the concepts you miss.**
+
+Hybrid retrieval-augmented generation (BM25 + Gemini embeddings fused with Reciprocal Rank Fusion), per-user adaptive memory, Google sign-in, and an architecture built to keep working when the LLM API is rate-limited or overloaded.
+
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
+![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
+
+![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
+
+| Sign-in | Dashboard | Retrieval transparency |
+|---|---|---|
+| ![Sign-in](docs/screenshots/signin.png) | ![Home](docs/screenshots/home.png) | ![Retrieved context](docs/screenshots/retrieval.png) |
+
+---
+
+## Features
+
+- **Textbook RAG at book scale.** Page-aware chunking (≈1,000 chars, 150 overlap) of 300+ page PDFs, so every answer cites real page numbers.
+- **Hybrid retrieval.** BM25 (implemented from scratch on an inverted index) and dense vector search (`gemini-embedding-001`, 768-d, NumPy cosine) are fused with **Reciprocal Rank Fusion**. Each reply shows which retriever found each chunk, with scores.
+- **Adaptive tutoring.** The tutor grades each answer, logs the concept as *mastered* or *needs review*, and steers the next question toward the least-recently-practised weak concept.
+- **Two architectures, side by side:**
+  - `app.py`: an **agent** using Gemini function calling (`search_textbook`, `log_attempt`).
+  - `app_lite.py`: an explicit **retrieve → augment → generate** pipeline that makes **one LLM call per turn**, with Pydantic-validated structured output.
+- **Resilient to a busy API.** Client-side rate pacing, honouring the server's `retryDelay`, resumable checkpointed indexing, multi-model fallback, and graceful degradation to BM25-only retrieval.
+- **Google OAuth 2.0 / OpenID Connect** sign-in, with progress isolated per user and per book.
+- **Measured, not guessed.** A retrieval evaluation harness compares BM25, dense, and hybrid retrieval (Hit@k, MRR), and a pytest suite covers the core logic.
+
+## Architecture
+
+### Lite pipeline (`app_lite.py`): one LLM call per turn
+
+```mermaid
+flowchart LR
+    PDF[📄 PDF] --> X[pypdf<br/>page text] --> C[Chunker<br/>1000 chars / 150 overlap]
+    C --> BM[(BM25<br/>inverted index)]
+    C -. optional, paced .-> E[gemini-embedding-001] --> V[(768-d vectors<br/>.npy)]
+
+    Q[Student message +<br/>tutor's last question] --> BM
+    Q -. RETRIEVAL_QUERY .-> V
+    BM --> F{{Reciprocal<br/>Rank Fusion}}
+    V --> F
+    F --> P[Prompt: passages with page tags<br/>+ weak / mastered concepts]
+    P --> G[Gemini flash-lite<br/>→ flash fallback]
+    G --> J[Structured JSON<br/>message · concept · passed]
+    J --> UI[Chat UI + citations]
+    J --> M[(Per-user progress<br/>progress/&lt;user&gt;/&lt;book&gt;.json)]
+    M --> P
+```
+
+### Agentic version (`app.py`): Gemini decides when to use tools
+
+```mermaid
+sequenceDiagram
+    participant S as Student
+    participant A as Gemini agent
+    participant T as search_textbook()
+    participant L as log_attempt()
+    S->>A: "My answer is …"
+    A->>T: query = concept being tested
+    T-->>A: [Page 79] … [Page 81] …
+    A->>L: concept="hash defaults", passed=false
+    L-->>A: Logged as NEEDS REVIEW
+    A-->>S: Feedback citing (p. 79) + ONE new question
+```
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| **Hybrid BM25 + vectors with RRF** | BM25 is exact on code identifiers and jargon (`Hash.new`, `popen3`); embeddings catch paraphrases ("energy from sunlight" → photosynthesis). RRF fuses rankings without calibrating two incompatible score scales. |
+| **One LLM call per turn (lite)** | The agentic loop needs 3–5 calls per turn, and each one can hit a 429/503. Retrieving in code and asking for structured JSON cut that to one call, which made the app far more reliable on the free tier. |
+| **Local-first retrieval** | BM25 indexes instantly with zero API calls. Vectors are an optional upgrade, and if the embedding API is busy at query time, retrieval silently falls back to BM25 instead of failing. |
+| **Rate pacing + `retryDelay` + checkpoints** | The free tier counts every text in a batch as one request (100/min). A sliding-window limiter keeps under it, 429s wait exactly as long as the server asks, and indexing resumes from the last saved batch. |
+| **Model fallback** | Each model has its own capacity and quota. On 404/429/5xx the request moves to the next model (`flash-lite → flash`) after short retries. |
+| **Page-scoped chunks** | Chunks never cross a page boundary, so citations are exact. |
+| **Structured output (Pydantic)** | Grading (`concept`, `passed`) is machine-readable, so progress logging doesn't depend on parsing free text or on the model remembering to call a tool. |
+| **OIDC via `st.login`** | Real identity (Google), signed session cookie, account chooser on every sign-in; secrets stay in a git-ignored `secrets.toml`. |
+
+## Evaluation
+
+`python -m evaluation.run_eval` samples chunks from the indexed book, has Gemini write one student-style question per chunk (cached, about 6 API calls), and measures where each retriever ranks the source chunk.
+
+> **Results:** run the harness on your index and paste `evaluation/results.md` here.
+
+| Retriever | Hit@1 | Hit@3 | Hit@5 | MRR@10 | Page Hit@3 |
+|---|---|---|---|---|---|
+| BM25 (sparse) | – | – | – | – | – |
+| Vectors (dense) | – | – | – | – | – |
+| Hybrid (RRF) | – | – | – | – | – |
+
+Synthetic questions are a proxy for real student queries; see the caveats in the generated report.
+
+## Project structure
+
+```
+app_lite.py          Streamlit UI: hybrid RAG, one LLM call per turn
+app.py               Streamlit UI: agentic version (Gemini function calling)
+tutor_agent.py       Original CLI tutor
+auth.py              Google OIDC sign-in gate, user card, setup guide
+hybrid.py            BM25 inverted index, RRF fusion, HybridIndex.rank()/search()
+rag.py               PDF extraction, chunking, embeddings, rate limiter, checkpoints
+lite_tutor.py        Retrieve → augment → generate turn with structured output
+tutor.py             Agent tools + system prompt for app.py
+gemini_client.py     Client with retries, model fallback, friendly errors
+progress_store.py    Per-user / per-book progress (atomic JSON writes)
+ui/                  Design system (CSS) and reusable components
+evaluation/          Retrieval evaluation harness
+tests/               pytest suite (offline, no API calls)
+```
+
+## Getting started
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+export GEMINI_API_KEY="your-key"          # https://aistudio.google.com/apikey
+# Developed and tested on Python 3.15; requires 3.10+.
+```
+
+**Google sign-in (one time):**
+1. In Google Cloud Console, create an OAuth consent screen (External) and add your accounts as test users.
+2. Create an OAuth client of type *Web application* with the redirect URI `http://localhost:8501/oauth2callback`.
+3. `cp .streamlit/secrets.toml.example .streamlit/secrets.toml` and fill in `client_id`, `client_secret`, and a random `cookie_secret`.
+
+```bash
+streamlit run app_lite.py      # recommended
+streamlit run app.py           # agentic version
+pytest                         # run the test suite
+python -m evaluation.run_eval  # retrieval benchmark
+```
+
+## Testing
+
+The 47 tests run offline in under a second, using fakes for the Gemini client. They cover:
+- chunk sizes, overlap, and word boundaries;
+- BM25 ranking, dense retrieval, and RRF fusion;
+- BM25 fallback when the embedding API fails;
+- per-user and per-book isolation, path-traversal safety, and progress migration;
+- rate limiting, `retryDelay` parsing, resumable indexing, and model fallback;
+- the one-call-per-turn guarantee;
+- UI helpers and the evaluation metrics.
+
+## Limitations & roadmap
+
+- Storage is local JSON files and NumPy arrays, which suits a single machine. A multi-user deployment would move progress to a database and vectors to a vector store.
+- Scanned PDFs need OCR, which isn't supported yet.
+- Possible next steps:
+  - spaced-repetition scheduling (SM-2) and misconception memory;
+  - corrective retrieval (query rewriting when retrieval confidence is low);
+  - a citation verifier;
+  - an agent trace panel with token usage.
+
+## Tech stack
+
+Python · Streamlit · Google Gemini (`google-genai`) · NumPy · pypdf · Pydantic · Authlib (OIDC) · pytest

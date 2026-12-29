@@ -1,0 +1,171 @@
+"""Adaptive Study Tutor — agentic version (Gemini function calling over a vector index).
+
+Run with:  streamlit run app.py
+"""
+
+from __future__ import annotations
+
+import os
+import time
+
+import streamlit as st
+from google import genai
+from google.genai import errors
+
+import rag
+from config import CHAT_MODEL
+from gemini_client import friendly_error, make_client
+from progress_store import load_progress, reset_progress
+from tutor import make_tools, run_turn
+from ui import components as ui
+from auth import require_user, user_card
+from ui.theme import inject_css
+
+st.set_page_config(page_title="Adaptive Study Tutor", page_icon="🎓", layout="wide")
+
+AVATARS = {"assistant": "🎓"}
+
+
+@st.cache_resource(show_spinner=False)
+def get_client() -> genai.Client:
+    return make_client(api_key=os.environ["GEMINI_API_KEY"])
+
+
+def init_state() -> None:
+    ss = st.session_state
+    ss.setdefault("messages", [])  # [{"role", "content", "meta"?}] for display
+    ss.setdefault("history", [])   # list[types.Content] incl. tool calls, sent to Gemini
+    if "index" not in ss:
+        ss.index = rag.load_index()  # auto-load from disk on startup
+
+
+def reset_chat() -> None:
+    st.session_state.messages = []
+    st.session_state.history = []
+
+
+def render_sidebar(client: genai.Client) -> None:
+    ss = st.session_state
+    with st.sidebar:
+        ui.brand("Adaptive Study Tutor", "AGENTIC RAG · GEMINI TOOLS")
+        user_card(st.session_state.user_obj)
+        st.divider()
+        ui.section("📖 Textbook")
+        uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
+        if st.button("Index PDF", type="primary", icon="🧬", disabled=uploaded is None, width="stretch"):
+            with st.status(f"Indexing {uploaded.name}…", expanded=True) as status:
+                st.caption(f"Embedding is paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min "
+                           "(free tier), so large books take several minutes. Resumes if interrupted.")
+                bar = st.progress(0.0, text="Starting…")
+                try:
+                    ss.index = rag.build_index(
+                        client, uploaded, uploaded.name,
+                        on_progress=lambda f, msg: bar.progress(min(f, 1.0), text=msg),
+                    )
+                    status.update(label=f"Indexed {len(ss.index)} chunks", state="complete")
+                    reset_chat()
+                except errors.APIError as e:
+                    status.update(label="Indexing paused", state="error")
+                    st.error(f"{friendly_error(e)}\n\n"
+                             "Progress is saved — click **Index PDF** again to resume where it stopped.")
+                except Exception as e:
+                    status.update(label="Indexing failed", state="error")
+                    st.error(str(e))
+
+        if ss.index:
+            ui.book_card(ss.index.source, len(ss.index), len({c["page"] for c in ss.index.chunks}),
+                         "dense", "🧭 Dense · Gemini vectors")
+        else:
+            st.caption("No textbook indexed yet.")
+
+        st.divider()
+        ui.section("🧠 Progress")
+        book = ss.index.source if ss.index else None
+        progress = load_progress(book, user=ss.user)
+        ui.concept_groups(progress)
+        if book and (progress["history"] or progress["weak_concepts"] or progress["mastered_concepts"]):
+            st.write("")
+            with st.popover("Reset progress", icon="🗑️", width="stretch"):
+                st.caption(f"Deletes all concepts and history for **{book}**.")
+                if st.button("Yes, reset", type="primary", key="confirm_reset"):
+                    reset_progress(book, user=ss.user)
+                    st.rerun()
+
+        st.divider()
+        ui.section("⚙️ Session")
+        if st.button("Start new chat", icon="✨", width="stretch"):
+            reset_chat()
+            st.rerun()
+
+
+def render_chat(client: genai.Client) -> None:
+    ss = st.session_state
+    ui.header(
+        "Adaptive Study", "Tutor",
+        "Agentic RAG · Gemini decides when to search the textbook and log your progress",
+        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🧬", "Embed", True), ("🔎", "search_textbook()", True),
+         ("🤖", "Gemini agent", True), ("📝", "log_attempt()", True)],
+        first_name=ss.user_obj.first_name,
+    )
+    if ss.index:
+        ui.stat_cards(load_progress(ss.index.source, user=ss.user))
+
+    quick = None
+    if not ss.messages:
+        progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
+        quick = ui.hero(ss.index is not None, progress["weak_concepts"])
+
+    me = ss.user_obj
+    for i, m in enumerate(ss.messages):
+        if m["role"] == "user":
+            ui.user_bubble(m["content"], me.initials, me.picture)
+            continue
+        with st.container(key=f"tutor_{i}"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+            ui.tutor_reply(m["content"], key=str(i))
+            if m.get("meta"):
+                meta = m["meta"]
+                ui.meta_badges([
+                    ("gray", f"⚡ {meta['model']}"),
+                    ("orange", f"↪ fallback from {CHAT_MODEL}") if meta["model"] != CHAT_MODEL else ("gray", ""),
+                    ("gray", f"⏱ {meta['latency']:.1f}s"),
+                ])
+
+    prompt = st.chat_input("Answer the question or ask the tutor…", disabled=ss.index is None) or quick
+    if not prompt:
+        return
+
+    ss.messages.append({"role": "user", "content": prompt})
+    ui.user_bubble(prompt, me.initials, me.picture)
+
+    with st.container(key="pending"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
+        meta = None
+        with st.spinner("Thinking… (retries automatically if Gemini is busy)"):
+            t0 = time.perf_counter()
+            try:
+                tools = make_tools(client, lambda: st.session_state.index, user=ss.user)
+                reply, ss.history, model = run_turn(client, ss.history, prompt, tools,
+                                                    ss.index.source if ss.index else None, user=ss.user)
+                meta = {"model": model, "latency": time.perf_counter() - t0}
+            except Exception as e:  # history is untouched on failure, so resending is safe
+                reply = f"⚠️ {friendly_error(e)}"
+        st.markdown(reply)
+
+    ss.messages.append({"role": "assistant", "content": reply, "meta": meta})
+    st.rerun()  # refresh sidebar so newly logged concepts show immediately
+
+
+def main() -> None:
+    inject_css()
+    if not os.environ.get("GEMINI_API_KEY"):
+        st.error("`GEMINI_API_KEY` is not set. Export it in your shell and restart the app.")
+        st.stop()
+    user = require_user("Adaptive Study Tutor")
+    st.session_state.user = user.email
+    st.session_state.user_obj = user
+    client = get_client()
+    init_state()
+    render_sidebar(client)
+    render_chat(client)
+
+
+main()

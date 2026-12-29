@@ -1,0 +1,96 @@
+"""Gemini tutor agent: system prompt, tools, and one chat turn with automatic function calling."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from google import genai
+from google.genai import types
+
+import rag
+from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
+from gemini_client import send_with_fallback
+from progress_store import load_progress, record_attempt
+
+
+def build_system_prompt(progress: dict, source: str | None) -> str:
+    weak = ", ".join(progress["weak_concepts"]) or "(none yet)"
+    mastered = ", ".join(progress["mastered_concepts"]) or "(none yet)"
+    book = source or "no textbook indexed"
+    return f"""You are an encouraging, rigorous adaptive study tutor. The student is studying the textbook: {book}.
+
+STUDENT MEMORY (persisted across sessions)
+- Weak concepts — PRIORITIZE these: {weak}
+- Mastered concepts — revisit only occasionally: {mastered}
+
+RULES
+1. ALWAYS call search_textbook() before writing any question, and base the question strictly on the returned passages.
+2. Ask exactly ONE concise question at a time, then wait for the student's answer.
+3. When explaining, cite page numbers from the passages, e.g. "(p. 42)". Never invent page numbers or content not in the passages.
+4. After the student answers, evaluate it, explain briefly why it is right or wrong (with citations), and ALWAYS call log_attempt(concept, passed) before replying.
+5. Use short, consistent, lowercase concept names (e.g. "mitosis phases"). Reuse an existing name from STUDENT MEMORY when the concept matches.
+6. If the student misses a concept, return to it later from a different angle until they master it.
+7. If the student asks a direct question instead of answering, search the textbook and answer it with citations, then offer a follow-up question.
+8. If search_textbook returns no textbook, tell the student to upload and index a PDF in the sidebar."""
+
+
+def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex | None],
+               user: str | None = None) -> list[Callable]:
+    """Plain Python functions; the SDK derives declarations from signatures + docstrings."""
+
+    def search_textbook(query: str, top_k: int = 4) -> str:
+        """Searches the indexed textbook for passages relevant to a query.
+
+        Args:
+            query: A focused search query describing the concept or topic.
+            top_k: Number of passages to return (1-10).
+
+        Returns:
+            Matching passages, each prefixed with its page label like "[Page 42]".
+        """
+        index = get_index()
+        if index is None or len(index) == 0:
+            return "No textbook is indexed yet."
+        try:
+            results = rag.search(client, index, query, max(1, min(int(top_k), 10)))
+        except Exception as e:
+            return f"Search failed: {e}"
+        return "\n\n".join(f"[Page {c['page']}] {c['text']}" for _, c in results)
+
+    def log_attempt(concept: str, passed: bool) -> str:
+        """Records the student's result on a concept in their persistent progress.
+
+        Args:
+            concept: Short, consistent name of the concept that was tested.
+            passed: True if the student answered correctly, False otherwise.
+
+        Returns:
+            Confirmation message.
+        """
+        index = get_index()
+        return record_attempt(concept, passed, book=index.source if index else None, user=user)
+
+    return [search_textbook, log_attempt]
+
+
+def run_turn(client: genai.Client, history: list[types.Content], user_message: str,
+             tools: list[Callable], source: str | None,
+             user: str | None = None) -> tuple[str, list[types.Content], str]:
+    """Sends one user message; returns (reply_text, updated_history, model_used).
+
+    The system prompt is rebuilt every turn so freshly logged weak/mastered
+    concepts are reflected immediately.
+    """
+    config = types.GenerateContentConfig(
+        system_instruction=build_system_prompt(load_progress(source, user=user), source),
+        tools=tools,
+        temperature=0.4,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(
+            maximum_remote_calls=MAX_TOOL_CALLS_PER_TURN
+        ),
+    )
+    response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message)
+    text = (response.text or "").strip()
+    if not text:
+        text = "_(The tutor didn't return a text reply — try rephrasing or send another message.)_"
+    return text, new_history, model
