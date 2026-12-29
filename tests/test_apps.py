@@ -256,3 +256,35 @@ def test_agent_new_chat_clears_the_gemini_history_too(gemini):
     at = send(run("app.py"), "four phases")
     next(b for b in at.sidebar.button if b.label == "Start new chat").click().run()
     assert at.session_state["messages"] == [] and at.session_state["history"] == []
+
+
+# ---------- grounding in the UI ----------
+
+def badges(at: AppTest) -> str:
+    return " ".join(m.value for m in at.markdown if "-badge[" in m.value)
+
+
+def test_lite_flags_a_citation_to_a_page_that_was_never_retrieved(gemini):
+    lite_book()
+    gemini.models.reply = TutorReply(graded_answer=False, concept="", passed=False,
+                                     message="Four phases (p. 10), as also shown (p. 77).\n\nWhat comes first?")
+    at = send(run("app_lite.py"), "what are the phases of mitosis")
+    b = badges(at)
+    assert ":red-badge[⚠️ p. 77 · not in sources]" in b and ":violet-badge[📄 p. 10]" in b
+    assert "1 unverified citation" in b
+
+
+def test_agent_citations_are_verified_against_search_results(gemini):
+    vector_book()
+    at = send(run("app.py"), "four phases")
+    meta = at.session_state["messages"][-1]["meta"]
+    assert meta["citations"] == {"cited": [10], "unsupported": []} and 10 in meta["allowed_pages"]
+    assert "✅ 1 citation verified" in badges(at)
+
+
+def test_new_chat_forgets_retrieved_pages(gemini):
+    vector_book()
+    at = send(run("app.py"), "four phases")
+    assert at.session_state["source_pages"]
+    next(b for b in at.sidebar.button if b.label == "Start new chat").click().run()
+    assert at.session_state["source_pages"] == set()

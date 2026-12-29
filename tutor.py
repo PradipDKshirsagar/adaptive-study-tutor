@@ -7,6 +7,7 @@ from typing import Callable
 from google import genai
 from google.genai import types
 
+import grounding
 import rag
 from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
 from gemini_client import send_with_fallback
@@ -32,14 +33,20 @@ RULES
 5. Use short, consistent, lowercase concept names (e.g. "mitosis phases"). Reuse an existing name from STUDENT MEMORY when the concept matches.
 6. If the student misses a concept, return to it later from a different angle until they master it.
 7. If the student asks a direct question instead of answering, search the textbook and answer it with citations, then offer a follow-up question.
-8. If search_textbook returns no textbook, tell the student to upload and index a PDF in the sidebar."""
+8. If search_textbook returns no textbook, tell the student to upload and index a PDF in the sidebar.
+9. If search_textbook starts with "LOW CONFIDENCE", rewrite the query using more specific textbook terminology and
+   search again (at most 2 more times). If it is still low, tell the student the textbook doesn't seem to cover it —
+   never fill the gap from general knowledge.
+10. Only cite pages that appeared in search_textbook results."""
 
 
 def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex | None],
-               user: str | None = None, tracer: Tracer | None = None) -> list[Callable]:
+               user: str | None = None, tracer: Tracer | None = None,
+               seen_pages: set[int] | None = None) -> list[Callable]:
     """Plain Python functions; the SDK derives declarations from signatures + docstrings.
 
     With a tracer, each tool is wrapped (same name/signature/docstring) to record its calls.
+    `seen_pages` collects every page search_textbook returned, for citation checking.
     """
 
     def search_textbook(query: str, top_k: int = 4) -> str:
@@ -50,7 +57,8 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
             top_k: Number of passages to return (1-10).
 
         Returns:
-            Matching passages, each prefixed with its page label like "[Page 42]".
+            Matching passages, each prefixed with its page label like "[Page 42]". Starts with
+            "LOW CONFIDENCE" when the passages probably don't answer the query.
         """
         index = get_index()
         if index is None or len(index) == 0:
@@ -59,7 +67,14 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
             results = rag.search(client, index, query, max(1, min(int(top_k), 10)))
         except Exception as e:
             return f"Search failed: {e}"
-        return "\n\n".join(f"[Page {c['page']}] {c['text']}" for _, c in results)
+        if seen_pages is not None:
+            seen_pages.update(c["page"] for _, c in results)
+        passages = "\n\n".join(f"[Page {c['page']}] {c['text']}" for _, c in results)
+        conf = grounding.retrieval_confidence([query], [c["text"] for _, c in results], [s for s, _ in results])
+        if conf.weak:
+            return (f"LOW CONFIDENCE ({conf.reason}): these passages probably don't answer the query. "
+                    f"Try a more specific query, or tell the student the textbook doesn't cover it.\n\n{passages}")
+        return passages
 
     def log_attempt(concept: str, passed: bool) -> str:
         """Records the student's result on a concept in their persistent progress.

@@ -34,6 +34,7 @@ def get_client() -> genai.Client:
 def init_state() -> None:
     ss = st.session_state
     ss.setdefault("messages", [])  # {"role", "content", "meta"?}
+    ss.setdefault("source_pages", set())  # every page retrieved this chat -> valid citations
     if "index" not in ss:
         ss.index = hybrid.load_hybrid_index()
 
@@ -59,7 +60,7 @@ def sidebar(client: genai.Client) -> None:
                 chunks = rag.build_chunks(pages)
                 hybrid.save_chunks(chunks, uploaded.name)
                 ss.index = hybrid.load_hybrid_index()
-                ss.messages = []
+                ss.messages, ss.source_pages = [], set()
                 bar.progress(1.0, text=f"BM25 index ready: {len(chunks)} chunks")
             except Exception as e:
                 st.error(str(e))
@@ -92,7 +93,7 @@ def sidebar(client: genai.Client) -> None:
         st.divider()
         ui.section("⚙️ Session")
         if st.button("Start new chat", icon="✨", width="stretch"):
-            ss.messages = []
+            ss.messages, ss.source_pages = [], set()
             st.rerun()
 
 
@@ -139,6 +140,8 @@ def render_meta(meta: dict, key: str) -> None:
         ("violet" if mode == "hybrid" else "orange", "🔀 hybrid" if mode == "hybrid" else "🔤 BM25"),
         ("gray", f"⏱ {meta['latency']:.1f}s"),
     ]
+    g = meta.get("grounding") or {}
+    items += ui.grounding_badges(g.get("citations"), g.get("rewrites", ()), (g.get("confidence") or {}).get("weak", False))
     ui.meta_badges(items)
     ui.retrieval_panel(meta["hits"], meta.get("n_answer"))
     ui.trace_panel(meta.get("trace"))
@@ -162,7 +165,8 @@ def chat(client: genai.Client) -> None:
         with st.container(key=f"tutor_{i}"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
             if (m.get("meta") or {}).get("logged"):
                 ui.result_banner(m["meta"]["passed"], m["meta"]["logged"])
-            ui.tutor_reply(m["content"], key=str(i))
+            allowed = ((m.get("meta") or {}).get("grounding") or {}).get("allowed_pages")
+            ui.tutor_reply(m["content"], key=str(i), allowed=allowed)
             if m.get("meta"):
                 render_meta(m["meta"], key=str(i))
 
@@ -176,7 +180,8 @@ def chat(client: genai.Client) -> None:
     with st.container(key="pending"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
         with st.spinner("Retrieving passages → fusing rankings → generating feedback…"):
             try:
-                result = run_turn(client, ss.index, load_progress(ss.index.source, user=ss.user), ss.messages, prompt)
+                result = run_turn(client, ss.index, load_progress(ss.index.source, user=ss.user), ss.messages, prompt,
+                                  known_pages=ss.source_pages)
             except Exception as e:
                 st.error(f"⚠️ {friendly_error(e)}\n\nYour message wasn't lost — send it again.")
                 return
@@ -190,10 +195,12 @@ def chat(client: genai.Client) -> None:
     meta = {
         "model": result.model, "mode": result.retrieval_mode, "latency": result.latency_s,
         "logged": logged, "passed": r.passed, "n_answer": result.n_answer_hits, "trace": result.trace,
+        "grounding": result.grounding,
         "hits": [{"page": h.chunk["page"], "text": h.chunk["text"], "rrf": h.rrf,
                   "bm25_rank": h.bm25_rank, "bm25_score": h.bm25_score,
                   "dense_rank": h.dense_rank, "cosine": h.cosine} for h in result.hits],
     }
+    ss.source_pages |= set(result.grounding["allowed_pages"])
     ss.messages.append({"role": "user", "content": prompt})
     ss.messages.append({"role": "assistant", "content": r.message, "meta": meta})
     st.rerun()  # refresh sidebar + stats immediately

@@ -15,6 +15,8 @@ from datetime import datetime
 
 import streamlit as st
 
+from grounding import CITATION, pages_in
+
 
 def _html(markup: str) -> None:
     st.markdown(markup, unsafe_allow_html=True)
@@ -200,14 +202,22 @@ def user_bubble(text: str, initials: str, picture: str | None = None) -> None:
     _html(f'<div class="ast-row"><div class="ast-bubble">{body}</div>{avatar}</div>')
 
 
-_CITE = re.compile(r"\((?:p\.|pp\.|page|pages)\s*(\d+(?:\s*[-–,]\s*\d+)*)\)|\[Page\s+(\d+)\]", re.IGNORECASE)
+def _badge_citations(md: str, allowed: Sequence[int] | None = None) -> str:
+    """'(p. 42)' / '[Page 42]' -> native badge; leaves fenced code untouched.
 
+    With `allowed` (pages actually retrieved), a citation to any other page turns red.
+    """
+    ok = None if allowed is None else set(allowed)
 
-def _badge_citations(md: str) -> str:
-    """'(p. 42)' / '[Page 42]' -> native violet badge; leaves fenced code untouched."""
+    def badge(m: re.Match) -> str:
+        spec = m.group(1) or m.group(2)
+        if ok is not None and any(p not in ok for p in pages_in(spec)):
+            return f":red-badge[⚠️ p. {spec} · not in sources]"
+        return f":violet-badge[📄 p. {spec}]"
+
     segments = md.split("```")
     for i in range(0, len(segments), 2):
-        segments[i] = _CITE.sub(lambda m: f":violet-badge[📄 p. {m.group(1) or m.group(2)}]", segments[i])
+        segments[i] = CITATION.sub(badge, segments[i])
     return "```".join(segments)
 
 
@@ -230,14 +240,30 @@ def _split_question(md: str) -> tuple[str, str]:
     return "\n\n".join(paras[:last_q]), "\n\n".join(paras[last_q:])
 
 
-def tutor_reply(md: str, key: str) -> None:
+def tutor_reply(md: str, key: str, allowed: Sequence[int] | None = None) -> None:
     body, question = _split_question(md)
     if body:
-        st.markdown(_badge_citations(body))
+        st.markdown(_badge_citations(body, allowed))
     if question:
         with st.container(key=f"qcard_{key}"):
             _html('<div class="ast-qlabel"><span class="ast-pulse"></span><span class="ast-grad-text">Your turn</span></div>')
-            st.markdown(_badge_citations(question))
+            st.markdown(_badge_citations(question, allowed))
+
+
+def grounding_badges(citations: dict | None, rewrites: Sequence[str] = (), weak: bool = False) -> list[tuple[str, str]]:
+    """Badge items summarising the grounding checks for one reply."""
+    items: list[tuple[str, str]] = []
+    if rewrites:
+        items.append(("orange", f"🔁 query rewritten ×{len(rewrites)}"))
+    if weak:
+        items.append(("red", "⚠️ low retrieval confidence"))
+    if citations:
+        bad, n = citations["unsupported"], len(citations["cited"])
+        if bad:
+            items.append(("red", f"⚠️ {len(bad)} unverified citation{'s' * (len(bad) != 1)}"))
+        elif n:
+            items.append(("green", f"✅ {n} citation{'s' * (n != 1)} verified"))
+    return items
 
 
 def meta_badges(items: Sequence[tuple[str, str]]) -> None:
@@ -308,9 +334,9 @@ def retrieval_panel(hits: Sequence[dict], n_answer: int | None = None) -> None:
 
 # ---------------- agent trace ----------------
 
-_TRACE_ICON = {"llm": "✨", "tool": "🛠️", "retrieve": "🔎", "augment": "🧩", "fallback": "↪", "event": "•"}
+_TRACE_ICON = {"llm": "✨", "tool": "🛠️", "retrieve": "🔎", "augment": "🧩", "fallback": "↪", "event": "🛡️"}
 _TRACE_KIND = {"llm": "model call", "tool": "tool call", "retrieve": "retrieval", "augment": "prompt",
-               "fallback": "fallback", "event": "event"}
+               "fallback": "fallback", "event": "check"}
 
 
 def _dur(ms: float) -> str:
@@ -336,6 +362,8 @@ def _trace_lines(step: dict) -> tuple[str, list[str]]:
         title = step["name"]
         mode = "hybrid BM25 + vectors" if d.get("mode") == "hybrid" else "BM25 keyword"
         lines = [f'“{e(d.get("query", ""))}”', f'{mode} · {pages or "no passages"}']
+        if d.get("confidence"):
+            lines.append(f'confidence: {e(d["confidence"])}')
     elif kind == "augment":
         title = step["name"]
         lines = [f'{d.get("passages", 0)} passages · {d.get("chars", 0):,} characters']
@@ -343,7 +371,7 @@ def _trace_lines(step: dict) -> tuple[str, list[str]]:
         title = f"Fallback · {step['name']}"
         lines = [f'{e(d.get("failed", ""))} returned {e(d.get("error", "error"))}, retrying on {e(d.get("to", ""))}']
     else:
-        title, lines = step["name"], []
+        title, lines = step["name"], ([e(d["result"])] if d.get("result") else [])
     if d.get("error") and kind != "fallback":  # fallback rows already say what failed
         lines.append(f'<span class="ast-trace-err">error: {e(d["error"])}</span>')
     return title, lines

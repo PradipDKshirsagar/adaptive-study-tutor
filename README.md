@@ -26,6 +26,9 @@ Hybrid retrieval-augmented generation (BM25 + Gemini embeddings fused with Recip
   - `app.py`: an **agent** using Gemini function calling (`search_textbook`, `log_attempt`).
   - `app_lite.py`: an explicit **retrieve → augment → generate** pipeline that makes **one LLM call per turn**, with Pydantic-validated structured output.
 - **Resilient to a busy API.** Client-side rate pacing, honouring the server's `retryDelay`, resumable checkpointed indexing, multi-model fallback, and graceful degradation to BM25-only retrieval.
+- **Grounding checks against hallucination.**
+  - *Corrective retrieval:* when the best passage barely covers the question, the lite tutor rewrites it into the book's terminology and searches again. The agentic tutor gets a `LOW CONFIDENCE` signal from its search tool and re-queries itself. If coverage stays weak, the tutor is told to say the book doesn't cover it instead of answering from general knowledge.
+  - *Citation verification:* every `(p. N)` in a reply is checked against the pages actually retrieved in the conversation. Unsupported pages are flagged in red as "not in sources".
 - **Agent trace (observability).** Every reply has a step-by-step trace on a shared timeline: each Gemini round-trip and what it decided, each tool call with its arguments and result, retrievals with the pages they returned, model fallbacks, latency per step and token usage.
 - **Google OAuth 2.0 / OpenID Connect** sign-in, with progress isolated per user and per book.
 - **Measured, not guessed.** A retrieval evaluation harness compares BM25, dense, and hybrid retrieval (Hit@k, MRR), and a pytest suite covers the core logic.
@@ -73,12 +76,14 @@ sequenceDiagram
 | Decision | Why |
 |---|---|
 | **Hybrid BM25 + vectors with RRF** | BM25 is exact on code identifiers and jargon (`Hash.new`, `popen3`); embeddings catch paraphrases ("energy from sunlight" → photosynthesis). RRF fuses rankings without calibrating two incompatible score scales. |
-| **One LLM call per turn (lite)** | The agentic loop needs 3–5 calls per turn, and each one can hit a 429/503. Retrieving in code and asking for structured JSON cut that to one call, which made the app far more reliable on the free tier. |
+| **One LLM call per turn (lite)** | The agentic loop needs 3–5 calls per turn, and each one can hit a 429/503. Retrieving in code and asking for structured JSON cut that to one call, which made the app far more reliable on the free tier. A second, small call is added only when retrieval looks weak (see corrective retrieval below). |
 | **Local-first retrieval** | BM25 indexes instantly with zero API calls. Vectors are an optional upgrade, and if the embedding API is busy at query time, retrieval silently falls back to BM25 instead of failing. |
 | **Rate pacing + `retryDelay` + checkpoints** | The free tier counts every text in a batch as one request (100/min). A sliding-window limiter keeps under it, 429s wait exactly as long as the server asks, and indexing resumes from the last saved batch. |
 | **Model fallback** | Each model has its own capacity and quota. On 404/429/5xx the request moves to the next model (`flash-lite → flash`) after short retries. |
 | **Page-scoped chunks** | Chunks never cross a page boundary, so citations are exact. |
 | **Structured output (Pydantic)** | Grading (`concept`, `passed`) is machine-readable, so progress logging doesn't depend on parsing free text or on the model remembering to call a tool. |
+| **Confidence from term coverage + cosine** | A cheap, local signal: does the best passage contain the question's key terms, or sit close in vector space? Words about the tutoring itself ("quiz me", "explain") are ignored, so requests aren't mistaken for missing content. The extra rewrite call happens only when retrieval looks weak, so strong turns still cost one call. |
+| **Flag citations, don't silently fix them** | A second "repair" call would double the cost of every slip. Showing an unverified page in red is cheap, honest, and visible in the trace. |
 | **Tracing by wrapping tools** | Gemini's automatic function calling runs the tools inside the SDK, so there is no hook per model call. Each tool is wrapped with `functools.wraps` (the SDK still builds the same declaration, which a test checks), and the gaps between tool calls are the model's own round-trips. |
 | **OIDC via `st.login`** | Real identity (Google), signed session cookie, account chooser on every sign-in; secrets stay in a git-ignored `secrets.toml`. |
 
@@ -108,6 +113,7 @@ rag.py               PDF extraction, chunking, embeddings, rate limiter, checkpo
 lite_tutor.py        Retrieve → augment → generate turn with structured output
 tutor.py             Agent tools + system prompt for app.py
 gemini_client.py     Client with retries, model fallback, friendly errors
+grounding.py         Retrieval confidence, query rewriting, citation verification
 agent_trace.py       Per-turn tracing: spans, wrapped tools, model-call gaps, token usage
 progress_store.py    Per-user / per-book progress (atomic JSON writes)
 ui/                  Design system (CSS) and reusable components
@@ -140,7 +146,7 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 104 tests, offline, ~3 s
+pytest                                   # 130 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 90%)
 ```
 
@@ -155,7 +161,8 @@ Every test runs offline: Gemini is replaced by fakes, and all data files go to a
 - **Indexing and storage:** PDF extraction from generated PDFs; the full index build; save and reload; stale or corrupt index files; vectors attaching only to matching chunks.
 - **Progress:** per-user and per-book isolation, path-traversal safety, migration of earlier progress.
 - **Resilience:** rate limiting, `retryDelay` parsing, resumable indexing, model fallback, user-facing error messages.
-- **Agent:** the one-call-per-turn guarantee; the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
+- **Grounding:** confidence scoring, query rewriting and retry, the "don't guess" instruction, citation parsing and flagging, the agent's `LOW CONFIDENCE` signal.
+- **Agent:** one call per turn when retrieval is strong; the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
 - **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection; evaluation metrics.
 
 Not covered, by design (see `.coveragerc`):
@@ -170,8 +177,8 @@ Not covered, by design (see `.coveragerc`):
 - Scanned PDFs need OCR, which isn't supported yet.
 - Possible next steps:
   - spaced-repetition scheduling (SM-2) and misconception memory;
-  - corrective retrieval (query rewriting when retrieval confidence is low);
-  - a citation verifier.
+  - tuning the confidence thresholds per book with the evaluation harness;
+  - an evaluation of the agent itself (grading accuracy, tool-call correctness).
 
 ## Tech stack
 
