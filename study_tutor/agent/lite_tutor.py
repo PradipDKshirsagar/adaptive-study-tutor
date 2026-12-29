@@ -19,11 +19,11 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-import grounding
-import scheduler
-from gemini_client import generate_with_fallback
-from hybrid import Hit, HybridIndex
-from agent_trace import Tracer, preview, usage
+from study_tutor.retrieval import grounding
+from study_tutor.learning import scheduler
+from study_tutor.llm.gemini_client import generate_with_fallback
+from study_tutor.retrieval.hybrid import Hit, HybridIndex
+from study_tutor.agent.tracing import Tracer, preview, usage
 
 LITE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 HISTORY_TURNS = 6  # recent messages sent for conversational context (keeps prompts small)

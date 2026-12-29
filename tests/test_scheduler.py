@@ -6,12 +6,12 @@ from datetime import date
 
 import pytest
 
-import lite_tutor
-import progress_store as ps
-import scheduler
-import tutor
-from hybrid import HybridIndex
-from scheduler import Card, review
+from study_tutor.agent import lite_tutor
+from study_tutor.learning import progress_store as ps
+from study_tutor.learning import scheduler
+from study_tutor.agent import tutor
+from study_tutor.retrieval.hybrid import HybridIndex
+from study_tutor.learning.scheduler import Card, review
 from tests.conftest import CHUNKS
 
 D = date(2026, 3, 1)

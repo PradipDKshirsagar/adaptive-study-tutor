@@ -16,7 +16,7 @@ from google import genai
 from google.genai import errors, types
 from pypdf import PdfReader
 
-from config import (
+from study_tutor.config import (
     CHECKPOINT_FILE,
     CHUNK_OVERLAP,
     CHUNK_SIZE,

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from progress_store import claim_legacy_progress
+from study_tutor.learning.progress_store import claim_legacy_progress
 
 _REQUIRED = ("redirect_uri", "cookie_secret", "client_id", "client_secret", "server_metadata_url")
 _PLACEHOLDER_MARKERS = ("YOUR_", "PASTE_")

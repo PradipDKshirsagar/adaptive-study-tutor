@@ -6,11 +6,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import progress_store
-import rag
+from study_tutor.learning import progress_store
+from study_tutor.retrieval import rag
 from evaluation import agent_eval as ev
-from hybrid import HybridIndex
-from lite_tutor import TutorReply
+from study_tutor.retrieval.hybrid import HybridIndex
+from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, FakeModels, ScriptedChat, api_error, unit
 
 CASE_OK = {"id": "0-correct", "chunk": 0, "page": 10, "question": "What does mitosis produce?",
@@ -153,7 +153,7 @@ def test_daily_quota_stops_immediately_without_waiting(tmp_path, monkeypatch):
 
 
 def test_quota_kind_and_message():
-    from gemini_client import friendly_error, quota_kind
+    from study_tutor.llm.gemini_client import friendly_error, quota_kind
     assert quota_kind(api_error(429, details=DAILY)) == "daily"
     assert quota_kind(api_error(429, details=MINUTE)) == "per-minute"
     assert quota_kind(api_error(429)) is None and quota_kind(api_error(503)) is None

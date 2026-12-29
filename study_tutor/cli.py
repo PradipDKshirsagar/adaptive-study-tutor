@@ -1,11 +1,14 @@
-from pathlib import Path
+"""Terminal tutor over a notes file: python -m study_tutor.cli (or the `study-tutor` command)."""
+
 from google.genai import errors, types
 
-from gemini_client import friendly_error, make_client, send_with_fallback
-from progress_store import load_progress, progress_path, record_attempt
+from study_tutor.config import PROJECT_ROOT
+
+from study_tutor.llm.gemini_client import friendly_error, make_client, send_with_fallback
+from study_tutor.learning.progress_store import load_progress, progress_path, record_attempt
 
 # --- CONFIGURATION ---
-NOTES_FILE = Path("notes/biology_notes.txt")  # Works with .pdf, .txt, or .md
+NOTES_FILE = PROJECT_ROOT / "notes" / "biology_notes.txt"  # Works with .pdf, .txt, or .md
 BOOK = NOTES_FILE.name  # progress is stored per study material
 
 
@@ -100,5 +103,9 @@ def run_tutor():
         print(f"\nTutor: {text}\n")
 
 
-if __name__ == "__main__":
+def main() -> None:
     run_tutor()
+
+
+if __name__ == "__main__":
+    main()

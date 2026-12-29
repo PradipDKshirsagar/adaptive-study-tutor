@@ -1,8 +1,7 @@
 import numpy as np
 
-import rag
-
-from hybrid import BM25, RRF_K, HybridIndex, tokenize
+from study_tutor.retrieval import rag
+from study_tutor.retrieval.hybrid import BM25, RRF_K, HybridIndex, tokenize
 from tests.conftest import CHUNKS, api_error, unit
 
 
@@ -65,7 +64,7 @@ TOC = {"page": 2, "text": "Chapter 1: Mitosis phases cells 10 ..................
 
 
 def test_contents_pages_are_never_retrieved():
-    import hybrid
+    from study_tutor.retrieval import hybrid
     chunks = [TOC] + CHUNKS
     idx = hybrid.HybridIndex(chunks=chunks, source="bio.pdf", embeddings=np.stack([unit(0)] + [unit(i) for i in range(4)]))
     hits = idx.rank("mitosis phases daughter cells", unit(0), top_k=5)
@@ -80,6 +79,6 @@ def test_agent_search_skips_contents_pages_too(fake_client):
 
 
 def test_a_document_that_is_all_contents_is_still_searchable():
-    import hybrid
+    from study_tutor.retrieval import hybrid
     idx = hybrid.HybridIndex(chunks=[TOC], source="toc.pdf")
     assert [h.chunk["page"] for h in idx.rank("mitosis")] == [2]

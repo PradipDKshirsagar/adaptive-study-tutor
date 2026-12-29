@@ -4,8 +4,8 @@ import io
 
 import numpy as np
 
-import hybrid
-import rag
+from study_tutor.retrieval import hybrid
+from study_tutor.retrieval import rag
 from tests.conftest import CHUNKS, make_pdf, unit
 
 

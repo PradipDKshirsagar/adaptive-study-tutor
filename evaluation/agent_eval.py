@@ -39,15 +39,15 @@ from pathlib import Path
 from google.genai import errors, types
 from pydantic import BaseModel
 
-import hybrid
-import lite_tutor
-import progress_store
-import rag
-import tutor
-from agent_trace import Tracer
-from gemini_client import friendly_error, generate_with_fallback, make_client, quota_kind
-from grounding import check_citations
-from lite_tutor import LITE_MODELS
+from study_tutor.retrieval import hybrid
+from study_tutor.agent import lite_tutor
+from study_tutor.learning import progress_store
+from study_tutor.retrieval import rag
+from study_tutor.agent import tutor
+from study_tutor.agent.tracing import Tracer
+from study_tutor.llm.gemini_client import friendly_error, generate_with_fallback, make_client, quota_kind
+from study_tutor.retrieval.grounding import check_citations
+from study_tutor.agent.lite_tutor import LITE_MODELS
 
 HERE = Path(__file__).resolve().parent
 DATASET_FILE = HERE / "agent_dataset.json"

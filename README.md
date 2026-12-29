@@ -13,7 +13,7 @@ It's built as a small but complete AI agent system:
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-179_passing-2EA44F?logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-181_passing-2EA44F?logo=pytest&logoColor=white)
 ![Coverage](https://img.shields.io/badge/coverage-92%25-2EA44F)
 
 ![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
@@ -46,7 +46,7 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 179, all offline, at 92% coverage with an 88% gate.
+- **Tests:** 181, all offline, at 92% coverage with an 88% gate.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -65,18 +65,18 @@ Light, dark and system themes are supported. You can start a new chat, or reset 
 
 ## Agent capabilities
 
-| Capability | How it's implemented | Code |
+| Capability | How it's implemented | Code (in `study_tutor/`) |
 |---|---|---|
-| **Tool use** | Gemini function calling with three tools: `search_textbook`, `log_attempt` and `get_study_plan`. The tool loop is written by hand rather than using the SDK's automatic one. Unknown or failing tools go back to the model as errors, and a budget caps calls at 10 per turn. | `tutor.py`, `gemini_client.run_tool_loop` |
-| **Retrieval (RAG)** | Page-aware chunks (about 1,000 chars, 150 overlap). BM25 is written from scratch on an inverted index. Dense search uses `gemini-embedding-001` (768-d, NumPy cosine), and the two are fused with RRF (k = 60). Table-of-contents pages are skipped. | `rag.py`, `hybrid.py` |
-| **Planning** | An SM-2 spaced-repetition scheduler decides what's due. The lite tutor always targets the most overdue concept; the agent calls `get_study_plan(minutes)` to plan a session. | `scheduler.py` |
-| **Memory** | Long-term: per-user, per-book attempt history (atomic JSON writes), from which the mastered, weak and due concepts are derived. Short-term: recent conversation turns. | `progress_store.py` |
-| **Self-correction** | *Corrective retrieval:* when the best passage barely covers the question, the query is rewritten into the book's terminology and searched again. The agent gets a `LOW CONFIDENCE` signal from its tool and re-queries itself. | `grounding.py` |
-| **Guardrails** | Every `(p. N)` citation is checked against the pages actually retrieved, and unsupported ones are flagged in red. If coverage stays weak, the tutor says the book doesn't cover it instead of guessing. Grading follows a rubric that treats the passages as the answer key, with the reasoning written before the verdict. | `grounding.py`, `lite_tutor.py` |
-| **Structured output** | The lite tutor's reply is Pydantic-validated JSON (`graded_answer`, `concept`, `check`, `passed`, `message`), so progress logging never depends on parsing free text. | `lite_tutor.py` |
-| **Observability** | A per-turn trace on one timeline: each model round-trip and what it decided, tool calls with their arguments and results, retrieved pages, model fallbacks, per-step latency and token usage. | `agent_trace.py` |
+| **Tool use** | Gemini function calling with three tools: `search_textbook`, `log_attempt` and `get_study_plan`. The tool loop is written by hand rather than using the SDK's automatic one. Unknown or failing tools go back to the model as errors, and a budget caps calls at 10 per turn. | `agent/tutor.py`, `llm/gemini_client.py` (`run_tool_loop`) |
+| **Retrieval (RAG)** | Page-aware chunks (about 1,000 chars, 150 overlap). BM25 is written from scratch on an inverted index. Dense search uses `gemini-embedding-001` (768-d, NumPy cosine), and the two are fused with RRF (k = 60). Table-of-contents pages are skipped. | `retrieval/rag.py`, `retrieval/hybrid.py` |
+| **Planning** | An SM-2 spaced-repetition scheduler decides what's due. The lite tutor always targets the most overdue concept; the agent calls `get_study_plan(minutes)` to plan a session. | `learning/scheduler.py` |
+| **Memory** | Long-term: per-user, per-book attempt history (atomic JSON writes), from which the mastered, weak and due concepts are derived. Short-term: recent conversation turns. | `learning/progress_store.py` |
+| **Self-correction** | *Corrective retrieval:* when the best passage barely covers the question, the query is rewritten into the book's terminology and searched again. The agent gets a `LOW CONFIDENCE` signal from its tool and re-queries itself. | `retrieval/grounding.py` |
+| **Guardrails** | Every `(p. N)` citation is checked against the pages actually retrieved, and unsupported ones are flagged in red. If coverage stays weak, the tutor says the book doesn't cover it instead of guessing. Grading follows a rubric that treats the passages as the answer key, with the reasoning written before the verdict. | `retrieval/grounding.py`, `agent/lite_tutor.py` |
+| **Structured output** | The lite tutor's reply is Pydantic-validated JSON (`graded_answer`, `concept`, `check`, `passed`, `message`), so progress logging never depends on parsing free text. | `agent/lite_tutor.py` |
+| **Observability** | A per-turn trace on one timeline: each model round-trip and what it decided, tool calls with their arguments and results, retrieved pages, model fallbacks, per-step latency and token usage. | `agent/tracing.py` |
 | **Evaluation** | Generated correct and wrong student answers are run through real turns. The harness measures grading accuracy, false passes and fails, citation validity, search-before-grading and log-exactly-once. | `evaluation/agent_eval.py` |
-| **Resilience** | Multi-model fallback (`flash` ⇄ `flash-lite`), honouring the server's `retryDelay`, client-side rate pacing and resumable indexing. Daily and per-minute quota errors are told apart, and retrieval falls back to BM25 when the embedding API is busy. | `gemini_client.py`, `rag.py` |
+| **Resilience** | Multi-model fallback (`flash` ⇄ `flash-lite`), honouring the server's `retryDelay`, client-side rate pacing and resumable indexing. Daily and per-minute quota errors are told apart, and retrieval falls back to BM25 when the embedding API is busy. | `llm/gemini_client.py`, `retrieval/rag.py` |
 | **Identity** | Google OAuth 2.0 / OpenID Connect sign-in, with progress kept separate per user and per book. | `auth.py` |
 
 ## One turn, step by step
@@ -269,30 +269,53 @@ What the misgraded cases showed:
 
 ## Project structure
 
+The code is one package, `study_tutor/`, split into layers. Each layer imports only from the layers below it, and `tests/test_architecture.py` fails the build if that rule is broken.
+
 ```
-app_lite.py          Streamlit UI: hybrid RAG, one LLM call per turn
-app.py               Streamlit UI: agentic version (Gemini function calling)
-tutor_agent.py       Original CLI tutor
-auth.py              Google OIDC sign-in gate, user card, setup guide
-hybrid.py            BM25 inverted index, RRF fusion, HybridIndex.rank()/search()
-rag.py               PDF extraction, chunking, embeddings, rate limiter, checkpoints
-lite_tutor.py        Retrieve → augment → generate turn with structured output
-tutor.py             Agent tools + system prompt for app.py
-gemini_client.py     Client with retries, model fallback, friendly errors
-scheduler.py         SM-2 spaced repetition: review queue, weekly outlook, session plans
-grounding.py         Retrieval confidence, query rewriting, citation verification
-agent_trace.py       Per-turn tracing: spans, wrapped tools, model-call gaps, token usage
-progress_store.py    Per-user / per-book progress (atomic JSON writes)
-ui/                  Design system (CSS) and reusable components
-evaluation/          Retrieval evaluation (run_eval.py) and agent evaluation (agent_eval.py)
-tests/               pytest suite (offline, no API calls)
+app_lite.py                  Streamlit entry point: lite pipeline (one LLM call per turn)
+app.py                       Streamlit entry point: agentic tutor (Gemini function calling)
+study_tutor/
+├── agent/                   the tutors and their observability
+│   ├── tutor.py             agentic tutor: tools (search_textbook, log_attempt, get_study_plan) + system prompt
+│   ├── lite_tutor.py        retrieve → augment → generate turn with structured output and grading rubric
+│   └── tracing.py           per-turn trace: spans, wrapped tools, model-call gaps, token usage
+├── retrieval/               retrieval-augmented generation
+│   ├── rag.py               PDF extraction, page-aware chunking, embeddings, rate limiter, checkpoints
+│   ├── hybrid.py            BM25 inverted index, dense search, RRF fusion
+│   └── grounding.py         retrieval confidence, corrective query rewriting, citation verification
+├── learning/                learner model
+│   ├── scheduler.py         SM-2 spaced repetition: review queue, weekly outlook, session plans
+│   └── progress_store.py    per-user / per-book progress (atomic JSON writes)
+├── llm/
+│   └── gemini_client.py     retries, model fallback, quota-aware errors, the tool-calling loop
+├── ui/                      design system (CSS) and Streamlit components
+├── auth.py                  Google OIDC sign-in gate, user card, setup guide
+├── cli.py                   terminal tutor (`study-tutor` command)
+└── config.py                models, chunking, file locations
+evaluation/                  agent evaluation (agent_eval.py) and retrieval benchmark (run_eval.py), with datasets and results
+tests/                       pytest suite (offline, no API calls)
+pyproject.toml               package metadata, dependencies, pytest and coverage settings
 ```
+
+Layers, from the bottom up:
+
+| Layer | May import |
+|---|---|
+| `config` | – |
+| `llm` | `config` |
+| `retrieval` | `config`, `llm` |
+| `learning` | `config` |
+| `agent` | `config`, `llm`, `retrieval`, `learning` |
+| `ui`, `auth`, `cli` | the layers below them, never `agent` |
+| `app.py`, `app_lite.py` | everything (they wire the layers together) |
+
+Local data (the index files and `progress/`) is git-ignored and lives in the project root. Set `STUDY_TUTOR_DATA_DIR` to keep it somewhere else.
 
 ## Getting started
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -e ".[dev]"                   # the package, the study-tutor command, pytest and coverage
 export GEMINI_API_KEY="your-key"          # https://aistudio.google.com/apikey
 # Developed and tested on Python 3.15; requires 3.10+.
 ```
@@ -307,13 +330,17 @@ streamlit run app_lite.py      # recommended
 streamlit run app.py           # agentic version
 pytest                         # run the test suite
 python -m evaluation.run_eval  # retrieval benchmark
+python -m evaluation.agent_eval  # agent evaluation
+study-tutor                    # terminal tutor over notes/biology_notes.txt
 ```
+
+The apps also run without installing the package (`pip install -r requirements.txt`), because Streamlit puts the project root on the import path.
 
 ## Testing
 
 ```bash
-pip install -r requirements-dev.txt
-pytest                                   # 179 tests, offline, ~3 s
+pip install -e ".[dev]"
+pytest                                   # 181 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 
@@ -334,11 +361,12 @@ Every test runs offline: Gemini is replaced by fakes, and all data files go to a
 - **Evaluation harnesses:**
   - retrieval metrics;
   - agent-eval case generation, one real turn per tutor (with progress isolated), the grading and tool-use metrics, the report, resuming after errors, and stopping early when the daily quota runs out.
+- **Architecture:** each package layer imports only from the layers below it (checked by parsing every import).
 - **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection.
 
-Not covered, by design (see `.coveragerc`):
-- `tutor_agent.py`, the interactive terminal tutor;
-- `ui/theme.py`, which is pure CSS;
+Not covered, by design (see `[tool.coverage]` in `pyproject.toml`):
+- `study_tutor/cli.py`, the interactive terminal tutor;
+- `study_tutor/ui/theme.py`, which is pure CSS;
 - the `main()` of both evaluation scripts, which need a real API key (everything they call is tested);
 - the PDF upload button, which `AppTest` can't drive (the extraction and indexing it calls are tested directly).
 

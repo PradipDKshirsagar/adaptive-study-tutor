@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-import hybrid
+from study_tutor.retrieval import hybrid
 from evaluation import run_eval
 from tests.conftest import CHUNKS, unit
 

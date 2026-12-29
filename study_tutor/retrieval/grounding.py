@@ -21,8 +21,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from gemini_client import generate_with_fallback
-from hybrid import RRF_K, Hit, HybridIndex, tokenize
+from study_tutor.llm.gemini_client import generate_with_fallback
+from study_tutor.retrieval.hybrid import RRF_K, Hit, HybridIndex, tokenize
 
 TERM_COVERAGE_MIN = 0.5  # best passage should contain at least half of the query's key terms...
 COSINE_MIN = 0.62        # ...or be this semantically close (when vectors exist)

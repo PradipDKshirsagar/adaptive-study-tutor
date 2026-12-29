@@ -5,11 +5,11 @@ import numpy as np
 from google import genai
 from google.genai import types
 
-import lite_tutor
-import tutor
-from agent_trace import Tracer
-from hybrid import HybridIndex
-from lite_tutor import TutorReply
+from study_tutor.agent import lite_tutor
+from study_tutor.agent import tutor
+from study_tutor.agent.tracing import Tracer
+from study_tutor.retrieval.hybrid import HybridIndex
+from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, ScriptedChat, api_error, unit
 
 

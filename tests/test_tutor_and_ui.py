@@ -1,10 +1,10 @@
 import numpy as np
 
-import lite_tutor
-from hybrid import HybridIndex
-from lite_tutor import TutorReply
+from study_tutor.agent import lite_tutor
+from study_tutor.retrieval.hybrid import HybridIndex
+from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, unit
-from ui import components as ui
+from study_tutor.ui import components as ui
 
 
 def test_lite_turn_makes_exactly_one_llm_call(fake_client):
@@ -55,7 +55,7 @@ def test_lite_grading_rubric_makes_the_passages_the_answer_key():
 
 def test_reasoning_field_comes_before_the_verdict():
     """Gemini fills fields in schema order; the verdict must be decided after the reasoning."""
-    from lite_tutor import TutorReply
+    from study_tutor.agent.lite_tutor import TutorReply
     fields = list(TutorReply.model_fields)
     assert fields.index("check") < fields.index("passed") < fields.index("message")
     assert TutorReply(graded_answer=False, concept="", passed=False, message="hi").check == ""

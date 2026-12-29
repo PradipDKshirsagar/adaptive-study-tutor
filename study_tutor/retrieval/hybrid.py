@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from google import genai
 
-import rag
-from config import BASE_DIR
+from study_tutor.retrieval import rag
+from study_tutor.config import BASE_DIR
 
 LITE_CHUNKS_FILE = BASE_DIR / "lite_chunks.json"
 RRF_K = 60

@@ -11,15 +11,15 @@ import streamlit as st
 from google import genai
 from google.genai import errors
 
-import hybrid
-import rag
-import scheduler
-from gemini_client import friendly_error, make_client
-from lite_tutor import run_turn
-from progress_store import load_progress, record_attempt, reset_progress
-from ui import components as ui
-from auth import require_user, user_card
-from ui.theme import inject_css
+from study_tutor.retrieval import hybrid
+from study_tutor.retrieval import rag
+from study_tutor.learning import scheduler
+from study_tutor.llm.gemini_client import friendly_error, make_client
+from study_tutor.agent.lite_tutor import run_turn
+from study_tutor.learning.progress_store import load_progress, record_attempt, reset_progress
+from study_tutor.ui import components as ui
+from study_tutor.auth import require_user, user_card
+from study_tutor.ui.theme import inject_css
 
 st.set_page_config(page_title="Study Tutor Lite", page_icon="🎓", layout="wide")
 

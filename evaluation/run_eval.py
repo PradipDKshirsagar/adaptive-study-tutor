@@ -31,10 +31,10 @@ import numpy as np
 from google.genai import types
 from pydantic import BaseModel
 
-import hybrid
-import rag
-from gemini_client import generate_with_fallback, make_client
-from lite_tutor import LITE_MODELS
+from study_tutor.retrieval import hybrid
+from study_tutor.retrieval import rag
+from study_tutor.llm.gemini_client import generate_with_fallback, make_client
+from study_tutor.agent.lite_tutor import LITE_MODELS
 
 HERE = Path(__file__).resolve().parent
 DATASET_FILE = HERE / "dataset.json"

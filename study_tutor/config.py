@@ -3,7 +3,10 @@
 import os
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+# Local data (index files, progress/) lives in the project root by default; override with
+# STUDY_TUTOR_DATA_DIR to keep it elsewhere.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(os.environ.get("STUDY_TUTOR_DATA_DIR", PROJECT_ROOT)).expanduser()
 
 CHAT_MODEL = "gemini-3.5-flash"
 EMBED_MODEL = "gemini-embedding-001"

@@ -1,5 +1,5 @@
-import rag
-from config import CHUNK_OVERLAP, CHUNK_SIZE
+from study_tutor.retrieval import rag
+from study_tutor.config import CHUNK_OVERLAP, CHUNK_SIZE
 
 TEXT = " ".join(f"word{i}" for i in range(1200))
 

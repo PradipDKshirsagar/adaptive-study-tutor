@@ -7,11 +7,11 @@ KeyError and the whole turn failed. Now the model is told the valid names and re
 
 from types import SimpleNamespace
 
-import progress_store as ps
-import tutor
-from agent_trace import Tracer
-from gemini_client import run_tool_loop
-from hybrid import HybridIndex
+from study_tutor.learning import progress_store as ps
+from study_tutor.agent import tutor
+from study_tutor.agent.tracing import Tracer
+from study_tutor.llm.gemini_client import run_tool_loop
+from study_tutor.retrieval.hybrid import HybridIndex
 from tests.conftest import CHUNKS, ScriptedChat
 
 

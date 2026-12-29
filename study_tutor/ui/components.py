@@ -15,8 +15,8 @@ from datetime import datetime
 
 import streamlit as st
 
-import scheduler
-from grounding import CITATION, pages_in
+from study_tutor.learning import scheduler
+from study_tutor.retrieval.grounding import CITATION, pages_in
 
 
 def _html(markup: str) -> None:

@@ -2,7 +2,7 @@
 
 Layout:
   progress/<user-slug>/<book-slug>.json   signed-in users (Streamlit apps)
-  progress/<book-slug>.json               no user (CLI tutor_agent.py)
+  progress/<book-slug>.json               no user (CLI: python -m study_tutor.cli)
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-import scheduler
-from config import PROGRESS_DIR
+from study_tutor.learning import scheduler
+from study_tutor.config import PROGRESS_DIR
 
 _LOCK = threading.Lock()
 

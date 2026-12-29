@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from google.genai import errors
 
-import gemini_client as gc
-import rag
+from study_tutor.llm import gemini_client as gc
+from study_tutor.retrieval import rag
 from tests.conftest import api_error
 
 RETRY_INFO = [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "27s"}]

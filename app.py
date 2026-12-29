@@ -12,17 +12,17 @@ import streamlit as st
 from google import genai
 from google.genai import errors
 
-import rag
-import scheduler
-from config import CHAT_MODEL
-from grounding import check_citations
-from gemini_client import friendly_error, make_client
-from progress_store import load_progress, reset_progress
-from agent_trace import Tracer
-from tutor import make_tools, run_turn
-from ui import components as ui
-from auth import require_user, user_card
-from ui.theme import inject_css
+from study_tutor.retrieval import rag
+from study_tutor.learning import scheduler
+from study_tutor.config import CHAT_MODEL
+from study_tutor.retrieval.grounding import check_citations
+from study_tutor.llm.gemini_client import friendly_error, make_client
+from study_tutor.learning.progress_store import load_progress, reset_progress
+from study_tutor.agent.tracing import Tracer
+from study_tutor.agent.tutor import make_tools, run_turn
+from study_tutor.ui import components as ui
+from study_tutor.auth import require_user, user_card
+from study_tutor.ui.theme import inject_css
 
 st.set_page_config(page_title="Adaptive Study Tutor", page_icon="🎓", layout="wide")
 

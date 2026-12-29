@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 from google import genai
 
-import auth
-import gemini_client
-from gemini_client import candidate_models, friendly_error, generate_with_fallback
+from study_tutor import auth
+from study_tutor.llm import gemini_client
+from study_tutor.llm.gemini_client import candidate_models, friendly_error, generate_with_fallback
 from tests.conftest import FakeModels, api_error
-from ui import components as ui
+from study_tutor.ui import components as ui
 
 
 # ---------- gemini_client ----------

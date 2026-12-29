@@ -5,15 +5,15 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import grounding
-import lite_tutor
-import rag
-import tutor
-from grounding import Rewrites, check_citations, cited_pages, pages_in, retrieval_confidence
-from hybrid import Hit, HybridIndex
-from lite_tutor import TutorReply
+from study_tutor.retrieval import grounding
+from study_tutor.agent import lite_tutor
+from study_tutor.retrieval import rag
+from study_tutor.agent import tutor
+from study_tutor.retrieval.grounding import Rewrites, check_citations, cited_pages, pages_in, retrieval_confidence
+from study_tutor.retrieval.hybrid import Hit, HybridIndex
+from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, FakeModels, api_error, unit
-from ui import components as ui
+from study_tutor.ui import components as ui
 
 EMPTY = {"weak_concepts": [], "mastered_concepts": [], "history": []}
 

@@ -15,13 +15,13 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-import auth
-import config
-import gemini_client
-import hybrid
-import progress_store
-import rag
-from lite_tutor import TutorReply
+from study_tutor import auth
+from study_tutor import config
+from study_tutor.llm import gemini_client
+from study_tutor.retrieval import hybrid
+from study_tutor.learning import progress_store
+from study_tutor.retrieval import rag
+from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, FakeModels, ScriptedChat, api_error, unit
 
 ROOT = Path(__file__).resolve().parent.parent

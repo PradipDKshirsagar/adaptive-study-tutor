@@ -7,13 +7,13 @@ from typing import Callable
 from google import genai
 from google.genai import types
 
-import grounding
-import rag
-import scheduler
-from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
-from gemini_client import send_with_fallback
-from progress_store import load_progress, record_attempt
-from agent_trace import Tracer, preview, usage
+from study_tutor.retrieval import grounding
+from study_tutor.retrieval import rag
+from study_tutor.learning import scheduler
+from study_tutor.config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
+from study_tutor.llm.gemini_client import send_with_fallback
+from study_tutor.learning.progress_store import load_progress, record_attempt
+from study_tutor.agent.tracing import Tracer, preview, usage
 
 
 def build_system_prompt(progress: dict, source: str | None) -> str:

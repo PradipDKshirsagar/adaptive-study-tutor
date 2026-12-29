@@ -8,10 +8,9 @@ import numpy as np
 import pytest
 from google.genai import errors
 
-import hybrid
-import progress_store
-import rag
-
+from study_tutor.retrieval import hybrid
+from study_tutor.learning import progress_store
+from study_tutor.retrieval import rag
 DIM = 768
 
 CHUNKS = [
