@@ -4,15 +4,16 @@ import io
 
 import numpy as np
 
-from study_tutor.retrieval import hybrid
-from study_tutor.retrieval import rag
+from study_tutor.retrieval import hybrid, rag
 from tests.conftest import CHUNKS, make_pdf, unit
 
 
 def test_extract_pages_keeps_page_numbers_and_skips_blank_pages():
     calls = []
-    pages = rag.extract_pages(io.BytesIO(make_pdf(["Mitosis   has four phases", "", "Meiosis makes gametes"])),
-                              on_progress=lambda f, m: calls.append(f))
+    pages = rag.extract_pages(
+        io.BytesIO(make_pdf(["Mitosis   has four phases", "", "Meiosis makes gametes"])),
+        on_progress=lambda f, m: calls.append(f),
+    )
     assert pages == [(1, "Mitosis has four phases"), (3, "Meiosis makes gametes")]  # whitespace normalised
     assert calls == [1 / 3, 2 / 3, 1.0]
 
@@ -38,8 +39,9 @@ def test_load_index_rejects_missing_corrupt_or_mismatched_files():
 
 
 def _save_vectors(chunks):
-    rag.save_index(rag.TextbookIndex(chunks=chunks, embeddings=np.stack([unit(i) for i in range(len(chunks))]),
-                                     source="bio.pdf"))
+    rag.save_index(
+        rag.TextbookIndex(chunks=chunks, embeddings=np.stack([unit(i) for i in range(len(chunks))]), source="bio.pdf")
+    )
 
 
 def test_lite_index_alone_is_bm25_only():

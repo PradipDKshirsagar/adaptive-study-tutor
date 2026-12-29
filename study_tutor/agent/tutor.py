@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from google import genai
 from google.genai import types
 
-from study_tutor.retrieval import grounding
-from study_tutor.retrieval import rag
-from study_tutor.learning import scheduler
-from study_tutor.config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
-from study_tutor.llm.gemini_client import send_with_fallback
-from study_tutor.learning.progress_store import load_progress, record_attempt
 from study_tutor.agent.tracing import Tracer, preview, usage
+from study_tutor.config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
+from study_tutor.learning import scheduler
+from study_tutor.learning.progress_store import load_progress, record_attempt
+from study_tutor.llm.gemini_client import send_with_fallback
+from study_tutor.retrieval import grounding, rag
 
 
 def build_system_prompt(progress: dict, source: str | None) -> str:
@@ -42,12 +41,16 @@ RULES
    never fill the gap from general knowledge.
 10. Only cite pages that appeared in search_textbook results.
 11. When a session starts, or the student asks what to study, call get_study_plan() and follow it:
-    concepts due for review first (most overdue first), then new material. Mention how many reviews are due."""
+    concepts due for review first (most overdue first), then new material. Mention how many reviews are due."""  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
 
-def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex | None],
-               user: str | None = None, tracer: Tracer | None = None,
-               seen_pages: set[int] | None = None) -> list[Callable]:
+def make_tools(
+    client: genai.Client,
+    get_index: Callable[[], rag.TextbookIndex | None],
+    user: str | None = None,
+    tracer: Tracer | None = None,
+    seen_pages: set[int] | None = None,
+) -> list[Callable]:
     """Plain Python functions; the SDK derives declarations from signatures + docstrings.
 
     With a tracer, each tool is wrapped (same name/signature/docstring) to record its calls.
@@ -77,8 +80,10 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
         passages = "\n\n".join(f"[Page {c['page']}] {c['text']}" for _, c in results)
         conf = grounding.retrieval_confidence([query], [c["text"] for _, c in results], [s for s, _ in results])
         if conf.weak:
-            return (f"LOW CONFIDENCE ({conf.reason}): these passages probably don't answer the query. "
-                    f"Try a more specific query, or tell the student the textbook doesn't cover it.\n\n{passages}")
+            return (
+                f"LOW CONFIDENCE ({conf.reason}): these passages probably don't answer the query. "
+                f"Try a more specific query, or tell the student the textbook doesn't cover it.\n\n{passages}"
+            )
         return passages
 
     def log_attempt(concept: str, passed: bool) -> str:
@@ -111,9 +116,15 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
     return [tracer.wrap_tool(t) for t in tools] if tracer else tools
 
 
-def run_turn(client: genai.Client, history: list[types.Content], user_message: str,
-             tools: list[Callable], source: str | None,
-             user: str | None = None, tracer: Tracer | None = None) -> tuple[str, list[types.Content], str]:
+def run_turn(
+    client: genai.Client,
+    history: list[types.Content],
+    user_message: str,
+    tools: list[Callable],
+    source: str | None,
+    user: str | None = None,
+    tracer: Tracer | None = None,
+) -> tuple[str, list[types.Content], str]:
     """Sends one user message; returns (reply_text, updated_history, model_used).
 
     The system prompt is rebuilt every turn so freshly logged weak/mastered
@@ -135,12 +146,25 @@ def run_turn(client: genai.Client, history: list[types.Content], user_message: s
         start = tracer.now_ms()
 
         def unknown(name: str, args: dict) -> None:
-            tracer.event("tool", name or "(no name)", ok=False, args=preview(args, 160),
-                         result="unknown tool — the model was told the valid tool names")
+            tracer.event(
+                "tool",
+                name or "(no name)",
+                ok=False,
+                args=preview(args, 160),
+                result="unknown tool — the model was told the valid tool names",
+            )
+
         try:
-            response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message,
-                                                              on_fallback=tracer.on_fallback,
-                                                              on_unknown_tool=unknown, **loop)
+            response, new_history, model = send_with_fallback(
+                client,
+                CHAT_MODEL,
+                config,
+                history,
+                user_message,
+                on_fallback=tracer.on_fallback,
+                on_unknown_tool=unknown,
+                **loop,
+            )
         except Exception:
             tracer.fill_llm_gaps(start, tracer.now_ms(), CHAT_MODEL, ok=False)
             raise

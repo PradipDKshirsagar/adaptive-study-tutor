@@ -1,5 +1,5 @@
-from study_tutor.retrieval import rag
 from study_tutor.config import CHUNK_OVERLAP, CHUNK_SIZE
+from study_tutor.retrieval import rag
 
 TEXT = " ".join(f"word{i}" for i in range(1200))
 
@@ -14,8 +14,8 @@ def test_chunks_respect_max_size():
 
 def test_consecutive_chunks_overlap():
     chunks = rag.chunk_text(TEXT)
-    for a, b in zip(chunks, chunks[1:]):
-        tail = a[-(CHUNK_OVERLAP - 50):]
+    for a, b in zip(chunks, chunks[1:], strict=False):
+        tail = a[-(CHUNK_OVERLAP - 50) :]
         assert tail in b, "expected ~150 chars of overlap between neighbours"
 
 

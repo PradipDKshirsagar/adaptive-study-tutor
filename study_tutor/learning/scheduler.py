@@ -25,12 +25,12 @@ MINUTES_PER_REVIEW = 3
 class Card:
     concept: str
     ease: float = DEFAULT_EASE
-    interval: int = 0      # days until the next review
-    reps: int = 0          # correct answers in a row
-    lapses: int = 0        # times forgotten
+    interval: int = 0  # days until the next review
+    reps: int = 0  # correct answers in a row
+    lapses: int = 0  # times forgotten
     last: date | None = None
     due: date | None = None
-    seq: int = -1          # position of the last review in the history (tie-breaker)
+    seq: int = -1  # position of the last review in the history (tie-breaker)
 
 
 def review(card: Card, passed: bool, on: date, seq: int = -1) -> Card:
@@ -85,8 +85,18 @@ def queue(progress: dict, today: date | None = None) -> list[dict]:
         cards.setdefault(c.casefold(), Card(c, due=today))
     due = [c for c in cards.values() if c.due <= today]
     due.sort(key=lambda c: (c.due, c.ease, c.seq))
-    return [{"concept": c.concept, "label": describe(c.due, today), "overdue_days": (today - c.due).days,
-             "interval": c.interval, "ease": c.ease, "reps": c.reps, "lapses": c.lapses} for c in due]
+    return [
+        {
+            "concept": c.concept,
+            "label": describe(c.due, today),
+            "overdue_days": (today - c.due).days,
+            "interval": c.interval,
+            "ease": c.ease,
+            "reps": c.reps,
+            "lapses": c.lapses,
+        }
+        for c in due
+    ]
 
 
 def upcoming(progress: dict, today: date | None = None, days: int = 7) -> list[tuple[date, int]]:
@@ -119,6 +129,9 @@ def plan_text(progress: dict, minutes: int = 15, today: date | None = None) -> s
     due = queue(progress, today)
     lines = [f"Study plan for {minutes} minutes ({len(due)} concept{'s' * (len(due) != 1)} due for review):"]
     for i, it in enumerate(items, 1):
-        lines.append(f"{i}. Review '{it['concept']}' ({it['why']})" if it["kind"] == "review"
-                     else f"{i}. New material: pick an important concept the student hasn't practised yet")
+        lines.append(
+            f"{i}. Review '{it['concept']}' ({it['why']})"
+            if it["kind"] == "review"
+            else f"{i}. New material: pick an important concept the student hasn't practised yet"
+        )
     return "\n".join(lines)

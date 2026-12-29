@@ -5,17 +5,20 @@ import numpy as np
 from google import genai
 from google.genai import types
 
-from study_tutor.agent import lite_tutor
-from study_tutor.agent import tutor
+from study_tutor.agent import lite_tutor, tutor
+from study_tutor.agent.lite_tutor import TutorReply
 from study_tutor.agent.tracing import Tracer
 from study_tutor.retrieval.hybrid import HybridIndex
-from study_tutor.agent.lite_tutor import TutorReply
 from tests.conftest import CHUNKS, ScriptedChat, api_error, unit
 
 
 def test_wrapped_tools_keep_the_same_gemini_declaration():
     client = genai.Client(api_key="offline")
-    for raw, wrapped in zip(tutor.make_tools(client, lambda: None), tutor.make_tools(client, lambda: None, tracer=Tracer())):
+    for raw, wrapped in zip(
+        tutor.make_tools(client, lambda: None),
+        tutor.make_tools(client, lambda: None, tracer=Tracer()),
+        strict=True,  # same number of tools with and without tracing
+    ):
         a = types.FunctionDeclaration.from_callable(client=client._api_client, callable=raw)
         b = types.FunctionDeclaration.from_callable(client=client._api_client, callable=wrapped)
         assert a.model_dump() == b.model_dump()
@@ -40,9 +43,15 @@ def _agent_client(fail=()):
         assert config.automatic_function_calling.disable  # the app runs the tool loop itself
         if model in fail:
             return SimpleNamespace(send_message=lambda m: (_ for _ in ()).throw(api_error(503)))
-        return ScriptedChat([[("search_textbook", {"query": "mitosis phases"})],
-                             [("log_attempt", {"concept": "mitosis", "passed": True})],
-                             "Correct (p. 10)."], usage=usage)
+        return ScriptedChat(
+            [
+                [("search_textbook", {"query": "mitosis phases"})],
+                [("log_attempt", {"concept": "mitosis", "passed": True})],
+                "Correct (p. 10).",
+            ],
+            usage=usage,
+        )
+
     return SimpleNamespace(chats=SimpleNamespace(create=create))
 
 
@@ -76,11 +85,17 @@ def test_agent_trace_shows_fallback_and_which_model_failed(monkeypatch):
 
 def test_lite_turn_trace_has_each_pipeline_stage(fake_client):
     idx = HybridIndex(chunks=CHUNKS, source="bio.pdf", embeddings=np.stack([unit(i) for i in range(4)]))
-    fake_client.models.reply = TutorReply(graded_answer=True, concept="mitosis", check="p. 10 says four phases; the student said two.",
-                                          passed=False, message="No (p. 10).")
+    fake_client.models.reply = TutorReply(
+        graded_answer=True,
+        concept="mitosis",
+        check="p. 10 says four phases; the student said two.",
+        passed=False,
+        message="No (p. 10).",
+    )
     fake_client.models.gen_errors["gemini-3.5-flash-lite"] = api_error(503)
-    res = lite_tutor.run_turn(fake_client, idx, {"weak_concepts": [], "mastered_concepts": [], "history": []},
-                              [], "quiz me on mitosis")
+    res = lite_tutor.run_turn(
+        fake_client, idx, {"weak_concepts": [], "mastered_concepts": [], "history": []}, [], "quiz me on mitosis"
+    )
     steps = res.trace["steps"]
     assert [s["kind"] for s in steps] == ["retrieve", "event", "retrieve", "augment", "llm", "fallback", "llm", "event"]
     assert steps[-1]["name"] == "Citation check" and steps[-1]["ok"]  # "(p. 10)" was retrieved

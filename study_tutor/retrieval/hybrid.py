@@ -19,18 +19,20 @@ from dataclasses import dataclass, field
 import numpy as np
 from google import genai
 
-from study_tutor.retrieval import rag
 from study_tutor.config import BASE_DIR
+from study_tutor.retrieval import rag
 
 LITE_CHUNKS_FILE = BASE_DIR / "lite_chunks.json"
 RRF_K = 60
 CANDIDATES = 20  # per retriever, before fusion
 
 _TOKEN = re.compile(r"[a-z0-9]+")
-_STOP = set("""a an and are as at be been but by can could did do does for from had has have how i if in
+_STOP = set(
+    """a an and are as at be been but by can could did do does for from had has have how i if in
 into is it its may more most no not of on or other our over so some such than that the their them then
 there these they this those to was we were what when where which while who why will with would you your
-he his her also each one about after before between both during""".split())
+he his her also each one about after before between both during""".split()
+)
 
 
 def tokenize(text: str) -> list[str]:
@@ -53,8 +55,9 @@ class BM25:
         avg = float(lengths.mean()) or 1.0
         self.norm = k1 * (1 - b + b * lengths / avg)
         self.postings = {t: (np.array(ids), np.array(tfs, dtype=np.float32)) for t, (ids, tfs) in postings.items()}
-        self.idf = {t: math.log(1 + (self.n - len(ids) + 0.5) / (len(ids) + 0.5))
-                    for t, (ids, _) in self.postings.items()}
+        self.idf = {
+            t: math.log(1 + (self.n - len(ids) + 0.5) / (len(ids) + 0.5)) for t, (ids, _) in self.postings.items()
+        }
 
     def scores(self, query: str) -> np.ndarray:
         s = np.zeros(self.n, dtype=np.float32)
@@ -94,8 +97,14 @@ class HybridIndex:
     def has_vectors(self) -> bool:
         return self.embeddings is not None
 
-    def rank(self, query: str, query_vec: np.ndarray | None = None, top_k: int = 4,
-             use_sparse: bool = True, use_dense: bool = True) -> list[Hit]:
+    def rank(
+        self,
+        query: str,
+        query_vec: np.ndarray | None = None,
+        top_k: int = 4,
+        use_sparse: bool = True,
+        use_dense: bool = True,
+    ) -> list[Hit]:
         """Pure ranking (no API calls): BM25 and/or cosine candidates fused with RRF.
 
         `query_vec` must be a normalized RETRIEVAL_QUERY embedding; without it the dense
@@ -147,9 +156,9 @@ def _top(scores: np.ndarray, k: int) -> np.ndarray:
 
 # ---------- persistence ----------
 
+
 def save_chunks(chunks: list[dict], source: str) -> None:
-    LITE_CHUNKS_FILE.write_text(json.dumps({"source": source, "chunks": chunks}, ensure_ascii=False),
-                                encoding="utf-8")
+    LITE_CHUNKS_FILE.write_text(json.dumps({"source": source, "chunks": chunks}, ensure_ascii=False), encoding="utf-8")
 
 
 def load_hybrid_index() -> HybridIndex | None:
@@ -166,6 +175,5 @@ def load_hybrid_index() -> HybridIndex | None:
             vectors = vector_index.embeddings
         return HybridIndex(chunks=chunks, source=source, embeddings=vectors)
     if vector_index:  # built by the full app (app.py) — reuse it
-        return HybridIndex(chunks=vector_index.chunks, source=vector_index.source,
-                           embeddings=vector_index.embeddings)
+        return HybridIndex(chunks=vector_index.chunks, source=vector_index.source, embeddings=vector_index.embeddings)
     return None

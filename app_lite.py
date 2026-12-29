@@ -11,14 +11,13 @@ import streamlit as st
 from google import genai
 from google.genai import errors
 
-from study_tutor.retrieval import hybrid
-from study_tutor.retrieval import rag
-from study_tutor.learning import scheduler
-from study_tutor.llm.gemini_client import friendly_error, make_client
 from study_tutor.agent.lite_tutor import run_turn
-from study_tutor.learning.progress_store import load_progress, record_attempt, reset_progress
-from study_tutor.ui import components as ui
 from study_tutor.auth import require_user, user_card
+from study_tutor.learning import scheduler
+from study_tutor.learning.progress_store import load_progress, record_attempt, reset_progress
+from study_tutor.llm.gemini_client import friendly_error, make_client
+from study_tutor.retrieval import hybrid, rag
+from study_tutor.ui import components as ui
 from study_tutor.ui.theme import inject_css
 
 st.set_page_config(page_title="Study Tutor Lite", page_icon="🎓", layout="wide")
@@ -42,6 +41,7 @@ def init_state() -> None:
 
 # ---------------- sidebar ----------------
 
+
 def sidebar(client: genai.Client) -> None:
     ss = st.session_state
     with st.sidebar:
@@ -51,8 +51,9 @@ def sidebar(client: genai.Client) -> None:
         ui.section("📖 Textbook")
         uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
 
-        if st.button("Index PDF · instant & local", type="primary", icon="⚡",
-                     disabled=uploaded is None, width="stretch"):
+        if st.button(
+            "Index PDF · instant & local", type="primary", icon="⚡", disabled=uploaded is None, width="stretch"
+        ):
             bar = st.progress(0.0, text="Extracting…")
             try:
                 pages = rag.extract_pages(uploaded, lambda f, m: bar.progress(f, text=m))
@@ -68,12 +69,23 @@ def sidebar(client: genai.Client) -> None:
 
         idx = ss.index
         if idx:
-            ui.book_card(idx.source, len(idx), len({c["page"] for c in idx.chunks}),
-                         *(("hybrid", "🔀 Hybrid · BM25 + vectors") if idx.has_vectors else ("sparse", "🔤 Keyword · BM25 only")))
+            ui.book_card(
+                idx.source,
+                len(idx),
+                len({c["page"] for c in idx.chunks}),
+                *(
+                    ("hybrid", "🔀 Hybrid · BM25 + vectors")
+                    if idx.has_vectors
+                    else ("sparse", "🔤 Keyword · BM25 only")
+                ),
+            )
             if not idx.has_vectors and st.button(
-                    "Add semantic vectors", icon="🧬", width="stretch",
-                    help="Optional. Embeds chunks with gemini-embedding-001 to enable hybrid retrieval. "
-                         "Paced for the free tier and resumable."):
+                "Add semantic vectors",
+                icon="🧬",
+                width="stretch",
+                help="Optional. Embeds chunks with gemini-embedding-001 to enable hybrid retrieval. "
+                "Paced for the free tier and resumable.",
+            ):
                 build_vectors(client, idx)
         else:
             st.caption("No textbook indexed yet.")
@@ -105,8 +117,12 @@ def build_vectors(client: genai.Client, idx: hybrid.HybridIndex) -> None:
         st.caption(f"Paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min (free tier). Resumes if interrupted.")
         bar = st.progress(0.0)
         try:
-            rag.embed_chunks(client, idx.chunks, idx.source,
-                             on_progress=lambda f, m: bar.progress(min(max((f - 0.15) / 0.85, 0.0), 1.0), text=m))
+            rag.embed_chunks(
+                client,
+                idx.chunks,
+                idx.source,
+                on_progress=lambda f, m: bar.progress(min(max((f - 0.15) / 0.85, 0.0), 1.0), text=m),
+            )
             st.session_state.index = hybrid.load_hybrid_index()
             status.update(label="Vectors ready — hybrid retrieval on", state="complete")
             st.rerun()
@@ -117,19 +133,32 @@ def build_vectors(client: genai.Client, idx: hybrid.HybridIndex) -> None:
 
 # ---------------- main area ----------------
 
+
 def render_header() -> None:
     ss = st.session_state
     idx = ss.index
     vectors = bool(idx and idx.has_vectors)
     if ss.messages:  # mid-conversation: give the chat the space
-        ui.compact_header("Study Tutor", "Lite", *(("hybrid", "🔀 Hybrid") if vectors else ("sparse", "🔤 BM25")),
-                          load_progress(idx.source, user=ss.user) if idx else None)
+        ui.compact_header(
+            "Study Tutor",
+            "Lite",
+            *(("hybrid", "🔀 Hybrid") if vectors else ("sparse", "🔤 BM25")),
+            load_progress(idx.source, user=ss.user) if idx else None,
+        )
         return
     ui.header(
-        "Study Tutor", "Lite",
+        "Study Tutor",
+        "Lite",
         "Hybrid RAG tutor · one LLM call per turn · resilient to a busy Gemini",
-        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🔤", "BM25", True), ("🧬", "Vectors", vectors),
-         ("🔀", "RRF fusion", vectors), ("✨", "Gemini", True), ("🎯", "Feedback", True)],
+        [
+            ("📄", "PDF", True),
+            ("✂️", "Chunk", True),
+            ("🔤", "BM25", True),
+            ("🧬", "Vectors", vectors),
+            ("🔀", "RRF fusion", vectors),
+            ("✨", "Gemini", True),
+            ("🎯", "Feedback", True),
+        ],
         first_name=st.session_state.user_obj.first_name,
     )
     if idx:
@@ -144,7 +173,9 @@ def render_meta(meta: dict, key: str) -> None:
         ("gray", f"⏱ {meta['latency']:.1f}s"),
     ]
     g = meta.get("grounding") or {}
-    items += ui.grounding_badges(g.get("citations"), g.get("rewrites", ()), (g.get("confidence") or {}).get("weak", False))
+    items += ui.grounding_badges(
+        g.get("citations"), g.get("rewrites", ()), (g.get("confidence") or {}).get("weak", False)
+    )
     ui.meta_badges(items)
     ui.retrieval_panel(meta["hits"], meta.get("n_answer"))
     ui.trace_panel(meta.get("trace"))
@@ -157,8 +188,7 @@ def chat(client: genai.Client) -> None:
     quick = None
     if not ss.messages:
         progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
-        quick = ui.hero(ss.index is not None, progress["weak_concepts"],
-                        scheduler.queue(progress) if ss.index else ())
+        quick = ui.hero(ss.index is not None, progress["weak_concepts"], scheduler.queue(progress) if ss.index else ())
         ui.scroll_to_top()
 
     me = ss.user_obj
@@ -184,8 +214,14 @@ def chat(client: genai.Client) -> None:
     with st.container(key="pending"), st.chat_message("assistant", avatar=AVATARS["assistant"]):
         with st.spinner("Retrieving passages → fusing rankings → generating feedback…"):
             try:
-                result = run_turn(client, ss.index, load_progress(ss.index.source, user=ss.user), ss.messages, prompt,
-                                  known_pages=ss.source_pages)
+                result = run_turn(
+                    client,
+                    ss.index,
+                    load_progress(ss.index.source, user=ss.user),
+                    ss.messages,
+                    prompt,
+                    known_pages=ss.source_pages,
+                )
             except Exception as e:
                 st.error(f"⚠️ {friendly_error(e)}\n\nYour message wasn't lost — send it again.")
                 return
@@ -197,12 +233,26 @@ def chat(client: genai.Client) -> None:
         logged = r.concept
 
     meta = {
-        "model": result.model, "mode": result.retrieval_mode, "latency": result.latency_s,
-        "logged": logged, "passed": r.passed, "n_answer": result.n_answer_hits, "trace": result.trace,
+        "model": result.model,
+        "mode": result.retrieval_mode,
+        "latency": result.latency_s,
+        "logged": logged,
+        "passed": r.passed,
+        "n_answer": result.n_answer_hits,
+        "trace": result.trace,
         "grounding": result.grounding,
-        "hits": [{"page": h.chunk["page"], "text": h.chunk["text"], "rrf": h.rrf,
-                  "bm25_rank": h.bm25_rank, "bm25_score": h.bm25_score,
-                  "dense_rank": h.dense_rank, "cosine": h.cosine} for h in result.hits],
+        "hits": [
+            {
+                "page": h.chunk["page"],
+                "text": h.chunk["text"],
+                "rrf": h.rrf,
+                "bm25_rank": h.bm25_rank,
+                "bm25_score": h.bm25_score,
+                "dense_rank": h.dense_rank,
+                "cosine": h.cosine,
+            }
+            for h in result.hits
+        ],
     }
     ss.source_pages |= set(result.grounding["allowed_pages"])
     ss.messages.append({"role": "user", "content": prompt})

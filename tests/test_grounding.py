@@ -5,25 +5,31 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from study_tutor.retrieval import grounding
-from study_tutor.agent import lite_tutor
-from study_tutor.retrieval import rag
-from study_tutor.agent import tutor
+from study_tutor.agent import lite_tutor, tutor
+from study_tutor.agent.lite_tutor import TutorReply
+from study_tutor.retrieval import grounding, rag
 from study_tutor.retrieval.grounding import Rewrites, check_citations, cited_pages, pages_in, retrieval_confidence
 from study_tutor.retrieval.hybrid import Hit, HybridIndex
-from study_tutor.agent.lite_tutor import TutorReply
-from tests.conftest import CHUNKS, FakeModels, api_error, unit
 from study_tutor.ui import components as ui
+from tests.conftest import CHUNKS, FakeModels, api_error, unit
 
 EMPTY = {"weak_concepts": [], "mastered_concepts": [], "history": []}
 
 
 # ---------- citations ----------
 
-@pytest.mark.parametrize("spec, pages", [
-    ("42", [42]), ("12-14", [12, 13, 14]), ("12 – 13, 20", [12, 13, 20]),
-    ("5-1", [5]), ("1-9999", [1]), ("x, 7", [7]),
-])
+
+@pytest.mark.parametrize(
+    "spec, pages",
+    [
+        ("42", [42]),
+        ("12-14", [12, 13, 14]),
+        ("12 – 13, 20", [12, 13, 20]),
+        ("5-1", [5]),
+        ("1-9999", [1]),
+        ("x, 7", [7]),
+    ],
+)
 def test_page_specs(spec, pages):
     assert pages_in(spec) == pages
 
@@ -48,11 +54,15 @@ def test_ui_turns_unverified_citations_red():
 def test_grounding_badges():
     assert ui.grounding_badges({"cited": [1, 2], "unsupported": []}) == [("green", "✅ 2 citations verified")]
     assert ui.grounding_badges({"cited": [1, 9], "unsupported": [9]}, ["q"], weak=True) == [
-        ("orange", "🔁 query rewritten ×1"), ("red", "⚠️ low retrieval confidence"), ("red", "⚠️ 1 unverified citation")]
+        ("orange", "🔁 query rewritten ×1"),
+        ("red", "⚠️ low retrieval confidence"),
+        ("red", "⚠️ 1 unverified citation"),
+    ]
     assert ui.grounding_badges({"cited": [], "unsupported": []}) == []
 
 
 # ---------- retrieval confidence ----------
+
 
 def test_confidence_from_term_coverage():
     text = [CHUNKS[0]["text"]]
@@ -86,6 +96,7 @@ def test_fuse_prefers_chunks_found_by_several_queries():
 
 
 # ---------- query rewriting ----------
+
 
 class ReplyBySchema(FakeModels):
     """Returns the canned reply matching the requested schema (rewrite vs. tutor reply)."""
@@ -170,6 +181,7 @@ def test_unsupported_citation_is_reported_and_earlier_pages_count():
 
 
 # ---------- agent tool ----------
+
 
 def _vector_index():
     return rag.TextbookIndex(chunks=CHUNKS, embeddings=np.stack([unit(i) for i in range(4)]), source="bio.pdf")

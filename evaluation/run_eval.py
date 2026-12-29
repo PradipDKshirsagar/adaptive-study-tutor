@@ -31,10 +31,9 @@ import numpy as np
 from google.genai import types
 from pydantic import BaseModel
 
-from study_tutor.retrieval import hybrid
-from study_tutor.retrieval import rag
-from study_tutor.llm.gemini_client import generate_with_fallback, make_client
 from study_tutor.agent.lite_tutor import LITE_MODELS
+from study_tutor.llm.gemini_client import generate_with_fallback, make_client
+from study_tutor.retrieval import hybrid, rag
 
 HERE = Path(__file__).resolve().parent
 DATASET_FILE = HERE / "dataset.json"
@@ -55,6 +54,7 @@ MODES = {  # name -> (use_sparse, use_dense)
 
 # ---------------- dataset ----------------
 
+
 class GeneratedQuestion(BaseModel):
     id: int
     question: str
@@ -72,26 +72,32 @@ The question must be answerable from that passage alone. Return one item per id.
 
 def sample_chunks(index: hybrid.HybridIndex, n: int, seed: int = 42) -> list[int]:
     # contents pages are skipped at retrieval time, so a question sourced from one could never be found
-    eligible = [i for i, c in enumerate(index.chunks)
-                if len(c["text"]) >= MIN_CHUNK_CHARS and not index.skip[i]]
+    eligible = [i for i, c in enumerate(index.chunks) if len(c["text"]) >= MIN_CHUNK_CHARS and not index.skip[i]]
     random.Random(seed).shuffle(eligible)
     return sorted(eligible[:n])
 
 
 def build_dataset(client, index: hybrid.HybridIndex, n: int) -> list[dict]:
     ids = sample_chunks(index, n)
-    config = types.GenerateContentConfig(temperature=0.4, response_mime_type="application/json",
-                                         response_schema=list[GeneratedQuestion])
+    config = types.GenerateContentConfig(
+        temperature=0.4, response_mime_type="application/json", response_schema=list[GeneratedQuestion]
+    )
     items: list[dict] = []
     for start in range(0, len(ids), GEN_BATCH):
-        batch = [(i, index.chunks[i]) for i in ids[start:start + GEN_BATCH]]
+        batch = [(i, index.chunks[i]) for i in ids[start : start + GEN_BATCH]]
         response, model = generate_with_fallback(client, LITE_MODELS, _generation_prompt(batch), config)
         parsed = response.parsed or [GeneratedQuestion(**q) for q in json.loads(response.text or "[]")]
         wanted = {i for i, _ in batch}
         for q in parsed:
             if q.id in wanted and q.question.strip():
-                items.append({"chunk": q.id, "page": index.chunks[q.id]["page"], "question": q.question.strip(),
-                              "generator": model})
+                items.append(
+                    {
+                        "chunk": q.id,
+                        "page": index.chunks[q.id]["page"],
+                        "question": q.question.strip(),
+                        "generator": model,
+                    }
+                )
         print(f"  generated {len(items)}/{len(ids)} questions", flush=True)
     return items
 
@@ -99,8 +105,14 @@ def build_dataset(client, index: hybrid.HybridIndex, n: int) -> list[dict]:
 def embed_questions(client, questions: list[str]) -> np.ndarray:
     out = []
     for start in range(0, len(questions), rag.EMBED_BATCH_SIZE):
-        out.append(rag.embed_texts(client, questions[start:start + rag.EMBED_BATCH_SIZE], "RETRIEVAL_QUERY",
-                                   on_wait=lambda s, why: print(f"  {why} — waiting {s:.0f}s", flush=True)))
+        out.append(
+            rag.embed_texts(
+                client,
+                questions[start : start + rag.EMBED_BATCH_SIZE],
+                "RETRIEVAL_QUERY",
+                on_wait=lambda s, why: print(f"  {why} — waiting {s:.0f}s", flush=True),
+            )
+        )
     return np.vstack(out) if out else np.empty((0, rag.EMBED_DIM), np.float32)
 
 
@@ -125,9 +137,13 @@ def load_or_build(client, index: hybrid.HybridIndex, n: int, regenerate: bool) -
         sys.exit("GEMINI_API_KEY is required once to generate the evaluation questions.")
     print(f"Generating {n} questions with {LITE_MODELS[0]} (batched, {GEN_BATCH}/call)…")
     items = build_dataset(client, index, n)
-    DATASET_FILE.write_text(json.dumps({"source": index.source, "index_fingerprint": fp,
-                                        "created": date.today().isoformat(), "items": items},
-                                       indent=1, ensure_ascii=False))
+    DATASET_FILE.write_text(
+        json.dumps(
+            {"source": index.source, "index_fingerprint": fp, "created": date.today().isoformat(), "items": items},
+            indent=1,
+            ensure_ascii=False,
+        )
+    )
     vecs = None
     if index.has_vectors:
         print("Embedding questions…")
@@ -136,8 +152,9 @@ def load_or_build(client, index: hybrid.HybridIndex, n: int, regenerate: bool) -
     return items, vecs
 
 
-def drop_unreachable(index: hybrid.HybridIndex, items: list[dict],
-                     vecs: np.ndarray | None) -> tuple[list[dict], np.ndarray | None, int]:
+def drop_unreachable(
+    index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray | None
+) -> tuple[list[dict], np.ndarray | None, int]:
     """Remove cached questions whose source chunk retrieval always skips (contents pages).
     Datasets built before that filter existed still contain them; their vectors are dropped in step."""
     keep = [i for i, it in enumerate(items) if not index.skip[it["chunk"]]]
@@ -148,6 +165,7 @@ def drop_unreachable(index: hybrid.HybridIndex, items: list[dict],
 
 # ---------------- scoring ----------------
 
+
 @dataclass
 class Scores:
     hit: dict[int, float]
@@ -157,8 +175,9 @@ class Scores:
     n: int
 
 
-def score(index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray | None,
-          use_sparse: bool, use_dense: bool) -> Scores:
+def score(
+    index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray | None, use_sparse: bool, use_dense: bool
+) -> Scores:
     hits = {k: 0 for k in K_VALUES}
     rr, page3 = 0.0, 0
     t0 = time.perf_counter()
@@ -173,16 +192,25 @@ def score(index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray | None,
                 hits[k] += pos <= k
         page3 += it["page"] in [h.chunk["page"] for h in ranked[:3]]
     n = max(len(items), 1)
-    return Scores(hit={k: v / n for k, v in hits.items()}, mrr=rr / n, page_hit3=page3 / n,
-                  ms_per_query=1000 * (time.perf_counter() - t0) / n, n=len(items))
+    return Scores(
+        hit={k: v / n for k, v in hits.items()},
+        mrr=rr / n,
+        page_hit3=page3 / n,
+        ms_per_query=1000 * (time.perf_counter() - t0) / n,
+        n=len(items),
+    )
 
 
 def complementarity(index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray, k: int = 5) -> dict[str, int]:
     """Which retriever alone puts the source chunk in its top k: shows whether fusion has anything to add."""
     out = {"both": 0, "only_bm25": 0, "only_dense": 0, "neither": 0}
     for i, it in enumerate(items):
-        sparse = it["chunk"] in [h.idx for h in index.rank(it["question"], None, top_k=k, use_sparse=True, use_dense=False)]
-        dense = it["chunk"] in [h.idx for h in index.rank(it["question"], vecs[i], top_k=k, use_sparse=False, use_dense=True)]
+        sparse = it["chunk"] in [
+            h.idx for h in index.rank(it["question"], None, top_k=k, use_sparse=True, use_dense=False)
+        ]
+        dense = it["chunk"] in [
+            h.idx for h in index.rank(it["question"], vecs[i], top_k=k, use_sparse=False, use_dense=True)
+        ]
         out["both" if sparse and dense else "only_bm25" if sparse else "only_dense" if dense else "neither"] += 1
     return out
 
@@ -198,8 +226,14 @@ def evaluate(index: hybrid.HybridIndex, items: list[dict], vecs: np.ndarray | No
 
 # ---------------- reporting ----------------
 
-def to_markdown(results: dict[str, Scores], index: hybrid.HybridIndex, items: list[dict],
-                comp: dict[str, int] | None = None, dropped: int = 0) -> str:
+
+def to_markdown(
+    results: dict[str, Scores],
+    index: hybrid.HybridIndex,
+    items: list[dict],
+    comp: dict[str, int] | None = None,
+    dropped: int = 0,
+) -> str:
     best = {col: max(getattr_or(s, col) for s in results.values()) for col in ("h1", "h3", "h5", "mrr", "p3")}
 
     def cell(s: Scores, col: str) -> str:
@@ -208,17 +242,23 @@ def to_markdown(results: dict[str, Scores], index: hybrid.HybridIndex, items: li
         return f"**{txt}**" if abs(v - best[col]) < 1e-12 and len(results) > 1 else txt
 
     rows = "\n".join(
-        f"| {name} | {cell(s, 'h1')} | {cell(s, 'h3')} | {cell(s, 'h5')} | {cell(s, 'mrr')} | {cell(s, 'p3')} | {s.ms_per_query:.2f} |"
-        for name, s in results.items())
+        f"| {name} | {cell(s, 'h1')} | {cell(s, 'h3')} | {cell(s, 'h5')} | "
+        f"{cell(s, 'mrr')} | {cell(s, 'p3')} | {s.ms_per_query:.2f} |"
+        for name, s in results.items()
+    )
     generators = sorted({it.get("generator", "?") for it in items})
     extra = ""
     if comp:
-        extra += (f"- **Who finds the source chunk (top 5):** both retrievers {comp['both']}, only BM25 {comp['only_bm25']}, "
-                  f"only vectors {comp['only_dense']}, neither {comp['neither']}. Fusion can only add the "
-                  f"single-retriever finds, and it can push a find out of the top k when the other retriever ranks it low.\n")
+        extra += (
+            f"- **Who finds the source chunk (top 5):** both retrievers {comp['both']}, only BM25 {comp['only_bm25']}, "
+            f"only vectors {comp['only_dense']}, neither {comp['neither']}. Fusion can only add the "
+            f"single-retriever finds, and it can push a find out of the top k when the other retriever ranks it low.\n"
+        )
     if dropped:
-        extra += (f"- {dropped} cached questions were left out because their source is a table-of-contents page, "
-                  "which retrieval skips.\n")
+        extra += (
+            f"- {dropped} cached questions were left out because their source is a table-of-contents page, "
+            "which retrieval skips.\n"
+        )
     return f"""# Retrieval evaluation
 
 **Book:** {index.source} · **Chunks:** {len(index):,} · **Questions:** {len(items)} · **Run:** {date.today().isoformat()}
@@ -234,7 +274,7 @@ def to_markdown(results: dict[str, Scores], index: hybrid.HybridIndex, items: li
 {extra}- Caveat: one synthetic question per chunk is a proxy for real student queries; treat differences of a few points as noise.
 
 Reproduce: `python -m evaluation.run_eval`
-"""
+"""  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
 
 def getattr_or(s: Scores, col: str) -> float:
@@ -262,9 +302,22 @@ def main(argv: list[str] | None = None) -> int:
     comp = complementarity(index, items, vecs) if vecs is not None and index.has_vectors else None
     md = to_markdown(results, index, items, comp, dropped)
     RESULTS_MD.write_text(md)
-    RESULTS_JSON.write_text(json.dumps({name: {"hit@1": s.hit[1], "hit@3": s.hit[3], "hit@5": s.hit[5],
-                                               "mrr@10": s.mrr, "page_hit@3": s.page_hit3, "n": s.n}
-                                        for name, s in results.items()}, indent=2))
+    RESULTS_JSON.write_text(
+        json.dumps(
+            {
+                name: {
+                    "hit@1": s.hit[1],
+                    "hit@3": s.hit[3],
+                    "hit@5": s.hit[5],
+                    "mrr@10": s.mrr,
+                    "page_hit@3": s.page_hit3,
+                    "n": s.n,
+                }
+                for name, s in results.items()
+            },
+            indent=2,
+        )
+    )
     print("\n" + md)
     print(f"Saved {RESULTS_MD.relative_to(Path.cwd()) if RESULTS_MD.is_relative_to(Path.cwd()) else RESULTS_MD}")
     return 0

@@ -3,9 +3,8 @@
 from google.genai import errors, types
 
 from study_tutor.config import PROJECT_ROOT
-
-from study_tutor.llm.gemini_client import friendly_error, make_client, send_with_fallback
 from study_tutor.learning.progress_store import load_progress, progress_path, record_attempt
+from study_tutor.llm.gemini_client import friendly_error, make_client, send_with_fallback
 
 # --- CONFIGURATION ---
 NOTES_FILE = PROJECT_ROOT / "notes" / "biology_notes.txt"  # Works with .pdf, .txt, or .md
@@ -33,7 +32,11 @@ def send(client, config, history, message):
     """One resilient turn: SDK retries + model fallback. Returns (text, history) or (None, history)."""
     try:
         response, history, model = send_with_fallback(
-            client, CHAT_MODEL, config, history, message,
+            client,
+            CHAT_MODEL,
+            config,
+            history,
+            message,
             on_fallback=lambda cur, nxt, e: print(f"  [{cur} unavailable ({e.code}) - trying {nxt}]"),
             tools=config.tools,  # our own loop: an invented tool name can't crash the session
         )
@@ -59,15 +62,15 @@ def run_tutor():
     You are an adaptive study tutor. Quiz the student strictly based on the attached study notes.
 
     Current Student Memory:
-    - Weak concepts (prioritize these): {memory['weak_concepts']}
-    - Mastered concepts: {memory['mastered_concepts']}
+    - Weak concepts (prioritize these): {memory["weak_concepts"]}
+    - Mastered concepts: {memory["mastered_concepts"]}
 
     Rules:
     1. Ask ONE concise question at a time.
     2. After the student answers, briefly explain why they were right or wrong.
     3. ALWAYS call log_attempt(concept, passed) after evaluating an answer.
     4. If the student misses a concept, follow up later with a different angle on that same concept until they master it.
-    """
+    """  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
     config = types.GenerateContentConfig(
         system_instruction=system_prompt,

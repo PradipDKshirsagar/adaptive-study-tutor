@@ -21,6 +21,7 @@ def fake_clock(monkeypatch):
     def sleep(s):
         clock["sleeps"].append(round(s, 2))
         clock["t"] += s
+
     monkeypatch.setattr(rag.time, "sleep", sleep)
     return clock
 
@@ -52,9 +53,11 @@ def test_embed_retries_429_honouring_server_delay(fake_clock):
             raise api_error(429, details=RETRY_INFO)
         return SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * 766)])
 
-    vecs = rag.embed_texts(SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)), ["x"], "RETRIEVAL_QUERY")
-    assert 28.0 in fake_clock["sleeps"]                       # 27s + 1s safety margin
-    assert np.isclose(np.linalg.norm(vecs[0]), 1.0)           # vectors are L2-normalized
+    vecs = rag.embed_texts(
+        SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)), ["x"], "RETRIEVAL_QUERY"
+    )
+    assert 28.0 in fake_clock["sleeps"]  # 27s + 1s safety margin
+    assert np.isclose(np.linalg.norm(vecs[0]), 1.0)  # vectors are L2-normalized
 
 
 def test_non_blocking_embed_fails_fast(monkeypatch):
@@ -76,6 +79,7 @@ def test_resumable_indexing_skips_finished_batches(fake_client, monkeypatch):
         if state["calls"] == 2:
             raise api_error(400, "bad request")  # non-retryable: aborts after batch 1
         return original(model, contents, config)
+
     models.embed_content = flaky
     with pytest.raises(errors.APIError):
         rag.embed_chunks(fake_client, chunks, "book.pdf")
@@ -84,9 +88,10 @@ def test_resumable_indexing_skips_finished_batches(fake_client, monkeypatch):
     def counting(model, contents, config):
         calls.append(len(contents))
         return original(model, contents, config)
+
     models.embed_content = counting
     index = rag.embed_chunks(fake_client, chunks, "book.pdf")
-    assert calls == [50, 20] and len(index) == 120             # batch 1 came from the checkpoint
+    assert calls == [50, 20] and len(index) == 120  # batch 1 came from the checkpoint
     assert not rag.CHECKPOINT_FILE.exists()
 
 
@@ -114,6 +119,7 @@ def test_chat_history_untouched_when_all_models_fail():
     class Chat:
         def send_message(self, msg):
             raise api_error(503)
+
     client = SimpleNamespace(chats=SimpleNamespace(create=lambda model, config, history: Chat()))
     history = ["turn-1"]
     with pytest.raises(errors.APIError):

@@ -12,16 +12,16 @@ import streamlit as st
 from google import genai
 from google.genai import errors
 
-from study_tutor.retrieval import rag
-from study_tutor.learning import scheduler
-from study_tutor.config import CHAT_MODEL
-from study_tutor.retrieval.grounding import check_citations
-from study_tutor.llm.gemini_client import friendly_error, make_client
-from study_tutor.learning.progress_store import load_progress, reset_progress
 from study_tutor.agent.tracing import Tracer
 from study_tutor.agent.tutor import make_tools, run_turn
-from study_tutor.ui import components as ui
 from study_tutor.auth import require_user, user_card
+from study_tutor.config import CHAT_MODEL
+from study_tutor.learning import scheduler
+from study_tutor.learning.progress_store import load_progress, reset_progress
+from study_tutor.llm.gemini_client import friendly_error, make_client
+from study_tutor.retrieval import rag
+from study_tutor.retrieval.grounding import check_citations
+from study_tutor.ui import components as ui
 from study_tutor.ui.theme import inject_css
 
 st.set_page_config(page_title="Adaptive Study Tutor", page_icon="🎓", layout="wide")
@@ -37,7 +37,7 @@ def get_client() -> genai.Client:
 def init_state() -> None:
     ss = st.session_state
     ss.setdefault("messages", [])  # [{"role", "content", "meta"?}] for display
-    ss.setdefault("history", [])   # list[types.Content] incl. tool calls, sent to Gemini
+    ss.setdefault("history", [])  # list[types.Content] incl. tool calls, sent to Gemini
     ss.setdefault("source_pages", set())  # every page search_textbook returned -> valid citations
     if "index" not in ss:
         ss.index = rag.load_index()  # auto-load from disk on startup
@@ -59,27 +59,38 @@ def render_sidebar(client: genai.Client) -> None:
         uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
         if st.button("Index PDF", type="primary", icon="🧬", disabled=uploaded is None, width="stretch"):
             with st.status(f"Indexing {uploaded.name}…", expanded=True) as status:
-                st.caption(f"Embedding is paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min "
-                           "(free tier), so large books take several minutes. Resumes if interrupted.")
+                st.caption(
+                    f"Embedding is paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min "
+                    "(free tier), so large books take several minutes. Resumes if interrupted."
+                )
                 bar = st.progress(0.0, text="Starting…")
                 try:
                     ss.index = rag.build_index(
-                        client, uploaded, uploaded.name,
+                        client,
+                        uploaded,
+                        uploaded.name,
                         on_progress=lambda f, msg: bar.progress(min(f, 1.0), text=msg),
                     )
                     status.update(label=f"Indexed {len(ss.index)} chunks", state="complete")
                     reset_chat()
                 except errors.APIError as e:
                     status.update(label="Indexing paused", state="error")
-                    st.error(f"{friendly_error(e)}\n\n"
-                             "Progress is saved — click **Index PDF** again to resume where it stopped.")
+                    st.error(
+                        f"{friendly_error(e)}\n\n"
+                        "Progress is saved — click **Index PDF** again to resume where it stopped."
+                    )
                 except Exception as e:
                     status.update(label="Indexing failed", state="error")
                     st.error(str(e))
 
         if ss.index:
-            ui.book_card(ss.index.source, len(ss.index), len({c["page"] for c in ss.index.chunks}),
-                         "dense", "🧭 Dense · Gemini vectors")
+            ui.book_card(
+                ss.index.source,
+                len(ss.index),
+                len({c["page"] for c in ss.index.chunks}),
+                "dense",
+                "🧭 Dense · Gemini vectors",
+            )
         else:
             st.caption("No textbook indexed yet.")
 
@@ -112,11 +123,19 @@ def render_header() -> None:
         ui.compact_header("Adaptive Study", "Tutor", "dense", "🤖 Agentic", progress)
         return
     ui.header(
-        "Adaptive Study", "Tutor",
+        "Adaptive Study",
+        "Tutor",
         "Agentic RAG · Gemini decides when to search the textbook, log your progress and plan reviews",
         # the agent comes before its tools: it chooses whether, when and how often to call each one
-        [("📄", "PDF", True), ("✂️", "Chunk", True), ("🧬", "Embed", True), ("🤖", "Gemini agent", True),
-         ("🔎", "search_textbook()", True), ("📝", "log_attempt()", True), ("🗓️", "get_study_plan()", True)],
+        [
+            ("📄", "PDF", True),
+            ("✂️", "Chunk", True),
+            ("🧬", "Embed", True),
+            ("🤖", "Gemini agent", True),
+            ("🔎", "search_textbook()", True),
+            ("📝", "log_attempt()", True),
+            ("🗓️", "get_study_plan()", True),
+        ],
         first_name=ss.user_obj.first_name,
     )
     if progress is not None:
@@ -136,8 +155,7 @@ def render_chat(client: genai.Client) -> None:
     quick = None
     if not ss.messages:
         progress = load_progress(ss.index.source, user=ss.user) if ss.index else {"weak_concepts": []}
-        quick = ui.hero(ss.index is not None, progress["weak_concepts"],
-                        scheduler.queue(progress) if ss.index else ())
+        quick = ui.hero(ss.index is not None, progress["weak_concepts"], scheduler.queue(progress) if ss.index else ())
         ui.scroll_to_top()
 
     me = ss.user_obj
@@ -151,12 +169,14 @@ def render_chat(client: genai.Client) -> None:
             ui.tutor_reply(m["content"], key=str(i), allowed=(m.get("meta") or {}).get("allowed_pages"))
             meta = m.get("meta") or {}
             if "model" in meta:
-                ui.meta_badges([
-                    ("gray", f"⚡ {meta['model']}"),
-                    ("orange", f"↪ fallback from {CHAT_MODEL}") if meta["model"] != CHAT_MODEL else ("gray", ""),
-                    ("gray", f"⏱ {meta['latency']:.1f}s"),
-                    *ui.grounding_badges(meta.get("citations")),
-                ])
+                ui.meta_badges(
+                    [
+                        ("gray", f"⚡ {meta['model']}"),
+                        ("orange", f"↪ fallback from {CHAT_MODEL}") if meta["model"] != CHAT_MODEL else ("gray", ""),
+                        ("gray", f"⏱ {meta['latency']:.1f}s"),
+                        *ui.grounding_badges(meta.get("citations")),
+                    ]
+                )
             ui.trace_panel(meta.get("trace"))
 
     prompt = st.chat_input("Answer the question or ask the tutor…", disabled=ss.index is None) or quick
@@ -174,13 +194,20 @@ def render_chat(client: genai.Client) -> None:
             seen = len(load_progress(book, user=ss.user)["history"])
             tracer = Tracer()
             try:
-                tools = make_tools(client, lambda: st.session_state.index, user=ss.user, tracer=tracer,
-                                   seen_pages=ss.source_pages)
-                reply, ss.history, model = run_turn(client, ss.history, prompt, tools, book,
-                                                    user=ss.user, tracer=tracer)
-                meta = {"model": model, "latency": time.perf_counter() - t0, **last_logged(book, seen),
-                        "citations": check_citations(reply, ss.source_pages),
-                        "allowed_pages": sorted(ss.source_pages), "trace": tracer.to_dict()}
+                tools = make_tools(
+                    client, lambda: st.session_state.index, user=ss.user, tracer=tracer, seen_pages=ss.source_pages
+                )
+                reply, ss.history, model = run_turn(
+                    client, ss.history, prompt, tools, book, user=ss.user, tracer=tracer
+                )
+                meta = {
+                    "model": model,
+                    "latency": time.perf_counter() - t0,
+                    **last_logged(book, seen),
+                    "citations": check_citations(reply, ss.source_pages),
+                    "allowed_pages": sorted(ss.source_pages),
+                    "trace": tracer.to_dict(),
+                }
             except Exception as e:  # history is untouched on failure, so resending is safe
                 reply = f"⚠️ {friendly_error(e)}"
                 meta = {"trace": tracer.to_dict()}  # keep the trace: it shows where the turn failed

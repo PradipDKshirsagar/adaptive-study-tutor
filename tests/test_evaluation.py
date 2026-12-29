@@ -2,8 +2,8 @@ import json
 
 import numpy as np
 
-from study_tutor.retrieval import hybrid
 from evaluation import run_eval
+from study_tutor.retrieval import hybrid
 from tests.conftest import CHUNKS, unit
 
 
@@ -12,7 +12,7 @@ def _index():
 
 
 ITEMS = [
-    {"chunk": 0, "page": 10, "question": "what are the phases of mitosis"},     # keyword match
+    {"chunk": 0, "page": 10, "question": "what are the phases of mitosis"},  # keyword match
     {"chunk": 1, "page": 22, "question": "how do plants turn sunlight into food"},  # paraphrase: BM25 misses
 ]
 VECS = np.stack([unit(0), unit(1)])
@@ -20,7 +20,7 @@ VECS = np.stack([unit(0), unit(1)])
 
 def test_scores_reflect_where_source_chunk_lands():
     res = run_eval.evaluate(_index(), ITEMS, VECS)
-    assert res["BM25 (sparse)"].hit[1] == 0.5           # finds the keyword question only
+    assert res["BM25 (sparse)"].hit[1] == 0.5  # finds the keyword question only
     assert res["Vectors (dense)"].hit[1] == 1.0
     assert res["Hybrid (RRF)"].hit[1] == 1.0
     assert res["Hybrid (RRF)"].mrr == 1.0
@@ -45,11 +45,12 @@ def test_dataset_generation_batches_and_validates_ids(fake_client, monkeypatch):
         fake_client.models.gen_calls.append(model)
         ids = [int(part.split("]")[0]) for part in contents.split("[id=")[1:]]
         qs = [run_eval.GeneratedQuestion(id=i, question=f"question about {i}") for i in ids]
-        qs.append(run_eval.GeneratedQuestion(id=999, question="hallucinated id"))   # must be dropped
+        qs.append(run_eval.GeneratedQuestion(id=999, question="hallucinated id"))  # must be dropped
         return type("R", (), {"parsed": qs, "text": json.dumps([q.model_dump() for q in qs])})()
+
     fake_client.models.generate_content = gen
     items = run_eval.build_dataset(fake_client, idx, n=4)
-    assert len(fake_client.models.gen_calls) == 2               # 4 chunks / batch of 2
+    assert len(fake_client.models.gen_calls) == 2  # 4 chunks / batch of 2
     assert sorted(it["chunk"] for it in items) == [0, 1, 2, 3]
     assert all(it["page"] == CHUNKS[it["chunk"]]["page"] for it in items)
 

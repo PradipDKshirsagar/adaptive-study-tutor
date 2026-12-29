@@ -25,16 +25,18 @@ from study_tutor.llm.gemini_client import generate_with_fallback
 from study_tutor.retrieval.hybrid import RRF_K, Hit, HybridIndex, tokenize
 
 TERM_COVERAGE_MIN = 0.5  # best passage should contain at least half of the query's key terms...
-COSINE_MIN = 0.62        # ...or be this semantically close (when vectors exist)
+COSINE_MIN = 0.62  # ...or be this semantically close (when vectors exist)
 MAX_REWRITES = 3
-MAX_RANGE = 30           # "pp. 1-9999" won't expand into thousands of pages
+MAX_RANGE = 30  # "pp. 1-9999" won't expand into thousands of pages
 
 # Words about the tutoring itself, not the subject: "quiz me on an important concept" has no topic to find.
-_META = set("""quiz test question questions ask answer explain explanation help review revise practice drill
+_META = set(
+    """quiz test question questions ask answer explain explanation help review revise practice drill
 concept concepts idea ideas key important main topic topics textbook book chapter section page simple simply
 terms term please tell give show me next another new again then one some something anything start let lets
 study learn understand know think right wrong correct yes yeah yep nope ok okay sure thanks thank hi hello
-hey sorry maybe idk dont don sure got it""".split())
+hey sorry maybe idk dont don sure got it""".split()
+)
 
 # (p. 42) (pp. 12-14) (page 7) (pages 3, 5) [Page 42]
 CITATION = re.compile(r"\((?:p\.|pp\.|page|pages)\s*(\d+(?:\s*[-–,]\s*\d+)*)\)|\[Page\s+(\d+)\]", re.IGNORECASE)
@@ -42,11 +44,12 @@ CITATION = re.compile(r"\((?:p\.|pp\.|page|pages)\s*(\d+(?:\s*[-–,]\s*\d+)*)\)
 
 # ---------- retrieval confidence ----------
 
+
 @dataclass
 class Confidence:
     weak: bool
-    term_coverage: float          # best share of query key terms found in one passage
-    cosine: float | None          # best cosine similarity, if vectors were used
+    term_coverage: float  # best share of query key terms found in one passage
+    cosine: float | None  # best cosine similarity, if vectors were used
     reason: str
 
     def to_dict(self) -> dict:
@@ -60,8 +63,9 @@ def term_coverage(query: str, text: str) -> float:
     return len(terms & set(tokenize(text))) / len(terms)
 
 
-def retrieval_confidence(queries: Sequence[str], texts: Sequence[str],
-                         cosines: Iterable[float | None] = ()) -> Confidence:
+def retrieval_confidence(
+    queries: Sequence[str], texts: Sequence[str], cosines: Iterable[float | None] = ()
+) -> Confidence:
     """Strong if the best passage covers enough of ANY of the queries' key terms, or is semantically close."""
     if not texts:
         return Confidence(True, 0.0, None, "no passages retrieved")
@@ -77,21 +81,30 @@ def retrieval_confidence(queries: Sequence[str], texts: Sequence[str],
 
 # ---------- corrective retrieval ----------
 
+
 class Rewrites(BaseModel):
     queries: list[str] = Field(description="Up to 3 short search queries using the textbook's own terminology.")
 
 
-def rewrite_queries(client: genai.Client, models: Sequence[str], message: str, source: str,
-                    on_fallback=None) -> tuple[list[str], str]:
+def rewrite_queries(
+    client: genai.Client, models: Sequence[str], message: str, source: str, on_fallback=None
+) -> tuple[list[str], str]:
     """Ask a small model for better search queries. Returns (queries, model_used)."""
-    prompt = (f'A student studying the textbook "{source}" wrote:\n"{message}"\n\n'
-              f"Keyword and semantic search over the textbook found nothing relevant. Write up to {MAX_REWRITES} "
-              "short, different search queries (3-8 words each) that use the standard technical terms a "
-              "textbook would use for this topic. Expand abbreviations and fix typos. Don't answer the question.")
-    config = types.GenerateContentConfig(temperature=0.2, response_mime_type="application/json",
-                                         response_schema=Rewrites)
+    prompt = (
+        f'A student studying the textbook "{source}" wrote:\n"{message}"\n\n'
+        f"Keyword and semantic search over the textbook found nothing relevant. Write up to {MAX_REWRITES} "
+        "short, different search queries (3-8 words each) that use the standard technical terms a "
+        "textbook would use for this topic. Expand abbreviations and fix typos. Don't answer the question."
+    )
+    config = types.GenerateContentConfig(
+        temperature=0.2, response_mime_type="application/json", response_schema=Rewrites
+    )
     response, model = generate_with_fallback(client, models, prompt, config, on_fallback=on_fallback)
-    parsed = response.parsed if isinstance(response.parsed, Rewrites) else Rewrites.model_validate_json(response.text or "{}")
+    parsed = (
+        response.parsed
+        if isinstance(response.parsed, Rewrites)
+        else Rewrites.model_validate_json(response.text or "{}")
+    )
     seen, queries = {message.strip().casefold()}, []
     for q in parsed.queries:
         q = " ".join(q.split())
@@ -115,8 +128,9 @@ def fuse(result_lists: Sequence[Sequence[Hit]], top_k: int) -> list[Hit]:
     return [best[k] for k in order]
 
 
-def corrective_search(client: genai.Client, index: HybridIndex, rewrites: Sequence[str],
-                      first: Sequence[Hit], top_k: int) -> tuple[list[Hit], str]:
+def corrective_search(
+    client: genai.Client, index: HybridIndex, rewrites: Sequence[str], first: Sequence[Hit], top_k: int
+) -> tuple[list[Hit], str]:
     lists, mode = [list(first)], "bm25"
     for q in rewrites:
         hits, m = index.search(client, q, top_k=top_k)
@@ -126,6 +140,7 @@ def corrective_search(client: genai.Client, index: HybridIndex, rewrites: Sequen
 
 
 # ---------- citation verification ----------
+
 
 def pages_in(spec: str) -> list[int]:
     """'12-14, 20' -> [12, 13, 14, 20]"""

@@ -7,19 +7,23 @@ KeyError and the whole turn failed. Now the model is told the valid names and re
 
 from types import SimpleNamespace
 
-from study_tutor.learning import progress_store as ps
 from study_tutor.agent import tutor
 from study_tutor.agent.tracing import Tracer
+from study_tutor.learning import progress_store as ps
 from study_tutor.llm.gemini_client import run_tool_loop
 from study_tutor.retrieval.hybrid import HybridIndex
 from tests.conftest import CHUNKS, ScriptedChat
 
 
 def test_unknown_tool_is_reported_to_the_model_which_recovers():
-    chat = ScriptedChat([[("search_textbook", {"query": "cats"})],
-                         [("log_attribute", {"concept": "attr readers", "passed": False})],  # invented name
-                         [("log_attempt", {"concept": "attr readers", "passed": False})],
-                         "Not quite (p. 10)."])
+    chat = ScriptedChat(
+        [
+            [("search_textbook", {"query": "cats"})],
+            [("log_attribute", {"concept": "attr readers", "passed": False})],  # invented name
+            [("log_attempt", {"concept": "attr readers", "passed": False})],
+            "Not quite (p. 10).",
+        ]
+    )
     unknown = []
     tools = tutor.make_tools(None, lambda: HybridIndex(CHUNKS, "bio.pdf"))
     tools[0] = lambda query, top_k=4: "[Page 10] text"  # search without embeddings
@@ -73,8 +77,9 @@ def test_agent_turn_survives_an_invented_tool_and_traces_it():
 
     def create(model, config, history):
         assert config.automatic_function_calling.disable
-        return ScriptedChat([[("log_attribute", {"concept": "x"})], [("log_attempt", {"concept": "x", "passed": True})],
-                             "Correct."])
+        return ScriptedChat(
+            [[("log_attribute", {"concept": "x"})], [("log_attempt", {"concept": "x", "passed": True})], "Correct."]
+        )
 
     client = SimpleNamespace(chats=SimpleNamespace(create=create))
     tr = Tracer()

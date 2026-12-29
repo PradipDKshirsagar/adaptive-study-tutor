@@ -8,8 +8,9 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import BinaryIO, Callable
+from typing import BinaryIO
 
 import numpy as np
 from google import genai
@@ -98,6 +99,7 @@ class TextbookIndex:
 
 # ---------- extraction & chunking ----------
 
+
 def extract_pages(pdf_file: BinaryIO, on_progress: ProgressFn | None = None) -> list[tuple[int, str]]:
     reader = PdfReader(pdf_file)
     total = len(reader.pages)
@@ -141,6 +143,7 @@ def build_chunks(pages: list[tuple[int, str]]) -> list[dict]:
 
 # ---------- embeddings ----------
 
+
 def _normalize(vecs: np.ndarray) -> np.ndarray:
     norms = np.linalg.norm(vecs, axis=1, keepdims=True)
     norms[norms == 0] = 1.0
@@ -151,9 +154,14 @@ class RateLimited(RuntimeError):
     """Raised by embed_texts(block=False) when the local rate budget is exhausted."""
 
 
-def embed_texts(client: genai.Client, texts: list[str], task_type: str,
-                retries: int = EMBED_MAX_RETRIES, on_wait: WaitFn | None = None,
-                block: bool = True) -> np.ndarray:
+def embed_texts(
+    client: genai.Client,
+    texts: list[str],
+    task_type: str,
+    retries: int = EMBED_MAX_RETRIES,
+    on_wait: WaitFn | None = None,
+    block: bool = True,
+) -> np.ndarray:
     """block=False: never sleep — raise immediately on local budget exhaustion or API errors."""
     config = types.EmbedContentConfig(task_type=task_type, output_dimensionality=EMBED_DIM)
     if not block:
@@ -171,7 +179,7 @@ def embed_texts(client: genai.Client, texts: list[str], task_type: str,
             if e.code not in _RETRYABLE or attempt == retries - 1:
                 raise
             suggested = _retry_delay(e)
-            wait = (suggested + 1.0) if suggested is not None else min(2 ** attempt * 2, 60)
+            wait = (suggested + 1.0) if suggested is not None else min(2**attempt * 2, 60)
             if on_wait:
                 on_wait(wait, f"API returned {e.code}; retry {attempt + 1}/{retries - 1}")
             time.sleep(wait)
@@ -179,6 +187,7 @@ def embed_texts(client: genai.Client, texts: list[str], task_type: str,
 
 
 # ---------- resumable checkpoint ----------
+
 
 def fingerprint(chunks: list[dict]) -> str:
     h = hashlib.sha256(f"{EMBED_MODEL}:{EMBED_DIM}".encode())
@@ -207,8 +216,10 @@ def _save_checkpoint(fingerprint: str, embeddings: np.ndarray) -> None:
 
 # ---------- index lifecycle ----------
 
-def build_index(client: genai.Client, pdf_file: BinaryIO, source: str,
-                on_progress: ProgressFn | None = None) -> TextbookIndex:
+
+def build_index(
+    client: genai.Client, pdf_file: BinaryIO, source: str, on_progress: ProgressFn | None = None
+) -> TextbookIndex:
     report = on_progress or (lambda *_: None)
 
     pages = extract_pages(pdf_file, lambda f, m: report(f * 0.15, m))
@@ -217,8 +228,9 @@ def build_index(client: genai.Client, pdf_file: BinaryIO, source: str,
     return embed_chunks(client, build_chunks(pages), source, on_progress=report)
 
 
-def embed_chunks(client: genai.Client, chunks: list[dict], source: str,
-                 on_progress: ProgressFn | None = None) -> TextbookIndex:
+def embed_chunks(
+    client: genai.Client, chunks: list[dict], source: str, on_progress: ProgressFn | None = None
+) -> TextbookIndex:
     """Embed pre-built chunks (paced, resumable via checkpoint) and persist the vector index."""
     report = on_progress or (lambda *_: None)
     total = len(chunks)
@@ -237,7 +249,7 @@ def embed_chunks(client: genai.Client, chunks: list[dict], source: str,
         report(frac(), f"{reason} — waiting {seconds:.0f}s ({len(embeddings)}/{total} chunks)")
 
     for start in range(len(embeddings), total, EMBED_BATCH_SIZE):
-        batch = [c["text"] for c in chunks[start:start + EMBED_BATCH_SIZE]]
+        batch = [c["text"] for c in chunks[start : start + EMBED_BATCH_SIZE]]
         vecs = embed_texts(client, batch, "RETRIEVAL_DOCUMENT", on_wait=on_wait)
         embeddings = np.vstack([embeddings, vecs])
         _save_checkpoint(fp, embeddings)
@@ -268,8 +280,11 @@ def load_index() -> TextbookIndex | None:
     chunks = data.get("chunks", []) if isinstance(data, dict) else data
     if len(chunks) != embeddings.shape[0] or embeddings.shape[1] != EMBED_DIM:
         return None  # stale / mismatched index
-    return TextbookIndex(chunks=chunks, embeddings=embeddings.astype(np.float32),
-                         source=data.get("source", "unknown") if isinstance(data, dict) else "unknown")
+    return TextbookIndex(
+        chunks=chunks,
+        embeddings=embeddings.astype(np.float32),
+        source=data.get("source", "unknown") if isinstance(data, dict) else "unknown",
+    )
 
 
 def is_navigation_page(text: str) -> bool:

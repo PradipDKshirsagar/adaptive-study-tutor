@@ -16,8 +16,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from study_tutor.learning import scheduler
 from study_tutor.config import PROGRESS_DIR
+from study_tutor.learning import scheduler
 
 _LOCK = threading.Lock()
 
@@ -93,8 +93,9 @@ def _remove_ci(items: list[str], concept: str) -> list[str]:
     return [c for c in items if c.casefold() != key]
 
 
-def record_attempt(concept: str, passed: bool, book: str | None = None, path: Path | None = None,
-                   user: str | None = None) -> str:
+def record_attempt(
+    concept: str, passed: bool, book: str | None = None, path: Path | None = None, user: str | None = None
+) -> str:
     concept = " ".join(str(concept).split())
     if not concept:
         return "Error: concept must be a non-empty string."

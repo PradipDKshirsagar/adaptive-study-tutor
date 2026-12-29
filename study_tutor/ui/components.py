@@ -35,16 +35,20 @@ def _ring(pct: float, size: int = 52, label: str | None = None) -> str:
         f'<circle cx="18" cy="18" r="15.915" fill="none" stroke="rgba(140,140,170,0.22)" stroke-width="3.4"/>'
         f'<circle cx="18" cy="18" r="15.915" fill="none" stroke="url(#{gid})" stroke-width="3.4" '
         f'stroke-linecap="round" stroke-dasharray="{pct:.1f} 100" transform="rotate(-90 18 18)"/>'
-        f'<text x="18" y="21" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor">{text}</text></svg>'
+        '<text x="18" y="21" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor">'
+        f"{text}</text></svg>"
     )
 
 
 # ---------------- sidebar ----------------
 
+
 def brand(name: str, sub: str) -> None:
-    _html(f'<div class="ast-brand"><div class="ast-brand-mark">🎓</div><div>'
-          f'<div class="ast-brand-name">{html.escape(name)}</div>'
-          f'<div class="ast-brand-sub">{html.escape(sub)}</div></div></div>')
+    _html(
+        f'<div class="ast-brand"><div class="ast-brand-mark">🎓</div><div>'
+        f'<div class="ast-brand-name">{html.escape(name)}</div>'
+        f'<div class="ast-brand-sub">{html.escape(sub)}</div></div></div>'
+    )
 
 
 def section(label: str) -> None:
@@ -53,22 +57,30 @@ def section(label: str) -> None:
 
 def book_card(name: str, chunks: int, pages: int, kind: str, mode: str) -> None:
     """kind: 'hybrid' | 'sparse' | 'dense' (chip color)."""
-    _html(f'<div class="ast-glass ast-book"><b>📘 {html.escape(name)}</b>'
-          f'<span class="ast-muted">{chunks:,} chunks · {pages:,} pages</span><br>'
-          f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>')
+    _html(
+        f'<div class="ast-glass ast-book"><b>📘 {html.escape(name)}</b>'
+        f'<span class="ast-muted">{chunks:,} chunks · {pages:,} pages</span><br>'
+        f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>'
+    )
 
 
 def concept_groups(progress: dict) -> None:
     weak, mastered = progress["weak_concepts"], progress["mastered_concepts"]
     total = len(weak) + len(mastered)
     pct = 100 * len(mastered) / total if total else 0
-    _html(f'<div class="ast-glass ast-mastery">{_ring(pct, 56)}<div class="ast-mastery-text">'
-          f'<b>Mastery</b><br><span class="ast-dot" style="background:#10B981"></span>{len(mastered)} mastered<br>'
-          f'<span class="ast-dot" style="background:#F43F5E"></span>{len(weak)} to review</div></div>')
+    _html(
+        f'<div class="ast-glass ast-mastery">{_ring(pct, 56)}<div class="ast-mastery-text">'
+        f'<b>Mastery</b><br><span class="ast-dot" style="background:#10B981"></span>{len(mastered)} mastered<br>'
+        f'<span class="ast-dot" style="background:#F43F5E"></span>{len(weak)} to review</div></div>'
+    )
     for label, items, kind, icon in (("Needs review", weak, "weak", "↻"), ("Mastered", mastered, "mastered", "✓")):
-        pills = "".join(f'<span class="ast-pill {kind}"><i aria-hidden="true">{icon}</i>{html.escape(c)}</span>' for c in items)
-        _html(f'<div class="ast-group-label">{label}</div>'
-              + (f'<div class="ast-pills">{pills}</div>' if items else '<div class="ast-empty">Nothing yet.</div>'))
+        pills = "".join(
+            f'<span class="ast-pill {kind}"><i aria-hidden="true">{icon}</i>{html.escape(c)}</span>' for c in items
+        )
+        _html(
+            f'<div class="ast-group-label">{label}</div>'
+            + (f'<div class="ast-pills">{pills}</div>' if items else '<div class="ast-empty">Nothing yet.</div>')
+        )
 
 
 def review_schedule(progress: dict) -> None:
@@ -77,18 +89,27 @@ def review_schedule(progress: dict) -> None:
     week = scheduler.upcoming(progress)
     tomorrow = week[0][1] if week else 0
     later = sum(n for _, n in week[1:])
-    pills = "".join(f'<span class="ast-pill due" title="{html.escape(q["label"])}"><i aria-hidden="true">📅</i>'
-                    f'{html.escape(q["concept"])}<small>{html.escape(q["label"])}</small></span>' for q in due[:8])
+    pills = "".join(
+        f'<span class="ast-pill due" title="{html.escape(q["label"])}"><i aria-hidden="true">📅</i>'
+        f"{html.escape(q['concept'])}<small>{html.escape(q['label'])}</small></span>"
+        for q in due[:8]
+    )
     more = f'<div class="ast-empty">+{len(due) - 8} more</div>' if len(due) > 8 else ""
-    head = (f'<b>{len(due)} due now</b>' if due else '<b>All caught up</b>')
-    _html(f'<div class="ast-glass ast-review"><div class="ast-review-head">{head}'
-          f'<span class="ast-muted">SM-2 spaced repetition</span></div>'
-          + (f'<div class="ast-pills">{pills}</div>{more}' if due else
-             '<div class="ast-empty">Nothing to review right now — new material next.</div>')
-          + f'<div class="ast-week">Coming up: <b>{tomorrow}</b> tomorrow · <b>{later}</b> later this week</div></div>')
+    head = f"<b>{len(due)} due now</b>" if due else "<b>All caught up</b>"
+    _html(
+        f'<div class="ast-glass ast-review"><div class="ast-review-head">{head}'
+        f'<span class="ast-muted">SM-2 spaced repetition</span></div>'
+        + (
+            f'<div class="ast-pills">{pills}</div>{more}'
+            if due
+            else '<div class="ast-empty">Nothing to review right now — new material next.</div>'
+        )
+        + f'<div class="ast-week">Coming up: <b>{tomorrow}</b> tomorrow · <b>{later}</b> later this week</div></div>'
+    )
 
 
 # ---------------- header ----------------
+
 
 def _greeting(first_name: str | None) -> str:
     hour = datetime.now().hour
@@ -96,8 +117,9 @@ def _greeting(first_name: str | None) -> str:
     return f"Good {part}{', ' + first_name if first_name else ''} 👋"
 
 
-def header(title: str, accent: str, tagline: str, steps: Sequence[tuple[str, str, bool]],
-           first_name: str | None = None) -> None:
+def header(
+    title: str, accent: str, tagline: str, steps: Sequence[tuple[str, str, bool]], first_name: str | None = None
+) -> None:
     """steps: [(icon, label, active)] rendered as a connected pipeline."""
     nodes = []
     for i, (icon, label, on) in enumerate(steps):
@@ -113,6 +135,7 @@ def header(title: str, accent: str, tagline: str, steps: Sequence[tuple[str, str
 
 
 # ---------------- stats ----------------
+
 
 def progress_stats(progress: dict) -> dict:
     history = progress["history"]
@@ -135,46 +158,78 @@ def progress_stats(progress: dict) -> dict:
 def stat_cards(progress: dict) -> None:
     s = progress_stats(progress)
     acc_ring = _ring(s["accuracy"] or 0, 46, "🎯")
-    acc = "—" if s["accuracy"] is None else f'{s["accuracy"]}%'
+    acc = "—" if s["accuracy"] is None else f"{s['accuracy']}%"
 
     def tile(icon_html: str, value, label: str) -> str:
-        return (f'<div class="ast-glass ast-stat">{icon_html}<div><div class="ast-stat-value">{value}</div>'
-                f'<div class="ast-stat-label">{label}</div></div></div>')
+        return (
+            f'<div class="ast-glass ast-stat">{icon_html}<div><div class="ast-stat-value">{value}</div>'
+            f'<div class="ast-stat-label">{label}</div></div></div>'
+        )
 
-    _html('<div class="ast-stats">'
-          + tile('<div class="ast-icon emerald">✅</div>', s["mastered"], "Mastered concepts")
-          + tile('<div class="ast-icon rose">📅</div>', s["due"], "Due for review")
-          + tile(acc_ring, acc, f'Accuracy · {s["attempts"]} answers')
-          + tile('<div class="ast-icon amber">🔥</div>', s["streak"], "Correct in a row")
-          + '</div>')
+    _html(
+        '<div class="ast-stats">'
+        + tile('<div class="ast-icon emerald">✅</div>', s["mastered"], "Mastered concepts")
+        + tile('<div class="ast-icon rose">📅</div>', s["due"], "Due for review")
+        + tile(acc_ring, acc, f"Accuracy · {s['attempts']} answers")
+        + tile('<div class="ast-icon amber">🔥</div>', s["streak"], "Correct in a row")
+        + "</div>"
+    )
 
 
 # ---------------- empty state ----------------
 
+
 def hero(has_index: bool, weak: Sequence[str], due: Sequence[dict] = ()) -> str | None:
     """Welcome card + quick-start cards. Returns the chosen prompt, if any."""
     if not has_index:
-        _html('<div class="ast-glass ast-hero"><h3>Let’s get you set up</h3><p>Upload a PDF textbook in the sidebar and '
-              'click <b>Index PDF</b>. Your tutor will quiz you from it, cite pages, and remember what you struggle with.</p></div>')
+        _html(
+            '<div class="ast-glass ast-hero"><h3>Let’s get you set up</h3><p>Upload a PDF textbook in the sidebar and '
+            "click <b>Index PDF</b>. Your tutor will quiz you from it, cite pages, "
+            "and remember what you struggle with.</p></div>"
+        )
         return None
     # Kept to one line so the header, stats and quick-starts all fit above the fold.
-    _html('<div class="ast-eyebrow">Ready when you are</div><div class="ast-home-lead">Pick a start below or type '
-          'in the box — every answer is grounded in your textbook, with page citations you can check.</div>')
+    _html(
+        '<div class="ast-eyebrow">Ready when you are</div><div class="ast-home-lead">Pick a start below or type '
+        "in the box — every answer is grounded in your textbook, with page citations you can check.</div>"
+    )
     cards = []
     if due:
-        cards.append(("📅", f"Today’s reviews ({len(due)})", f"Starts with “{due[0]['concept'][:34]}” · {due[0]['label']}.",
-                      "Start my review session: quiz me on the concepts due for review today, most overdue first."))
-    cards.append(("🎯", "Quiz me", "A question on an important concept.", "Quiz me on an important concept from the textbook."))
+        cards.append(
+            (
+                "📅",
+                f"Today’s reviews ({len(due)})",
+                f"Starts with “{due[0]['concept'][:34]}” · {due[0]['label']}.",
+                "Start my review session: quiz me on the concepts due for review today, most overdue first.",
+            )
+        )
+    cards.append(
+        ("🎯", "Quiz me", "A question on an important concept.", "Quiz me on an important concept from the textbook.")
+    )
     if weak and not due:
-        cards.append(("🔁", "Drill a weak spot", f"Review “{weak[0][:40]}”, then a question.",
-                      f"Help me review '{weak[0]}' and then quiz me on it."))
-    cards.append(("💡", "Explain a key idea", "Simple explanation, then a check.",
-                  "Explain one key idea from the textbook in simple terms, then quiz me."))
+        cards.append(
+            (
+                "🔁",
+                "Drill a weak spot",
+                f"Review “{weak[0][:40]}”, then a question.",
+                f"Help me review '{weak[0]}' and then quiz me on it.",
+            )
+        )
+    cards.append(
+        (
+            "💡",
+            "Explain a key idea",
+            "Simple explanation, then a check.",
+            "Explain one key idea from the textbook in simple terms, then quiz me.",
+        )
+    )
     chosen = None
-    for i, (col, (icon, title, desc, prompt)) in enumerate(zip(st.columns(len(cards)), cards)):
+    for i, (col, (icon, title, desc, prompt)) in enumerate(zip(st.columns(len(cards)), cards, strict=True)):
         with col, st.container(key=f"qs_card_{i}"):
-            _html(f'<div class="ast-qs-icon">{icon}</div><div class="ast-qs-title">{html.escape(title)}</div>'
-                  f'<div class="ast-qs-desc">{html.escape(desc)}</div>')
+            _html(
+                f'<div class="ast-qs-icon">{icon}</div><div class="ast-qs-title">{html.escape(title)}</div>'
+                f'<div class="ast-qs-desc">{html.escape(desc)}</div>'
+            )
             if st.button("Start →", key=f"qs_{i}", width="stretch"):
                 chosen = prompt
     return chosen
@@ -185,7 +240,7 @@ def scroll_to_top() -> None:
     pushes the header off-screen on the empty home view. Pin it back to the top."""
     st.html(
         "<script>(() => { const top = () => document.querySelectorAll("
-        "'[data-testid=\"stAppScrollToBottomContainer\"], [data-testid=\"stMain\"]')"
+        '\'[data-testid="stAppScrollToBottomContainer"], [data-testid="stMain"]\')'
         ".forEach(el => { el.scrollTop = 0; });"
         " [0, 120, 400, 900].forEach(ms => setTimeout(top, ms)); })();</script>",
         unsafe_allow_javascript=True,
@@ -197,30 +252,42 @@ def compact_header(title: str, accent: str, kind: str, mode: str, progress: dict
     mini = ""
     if progress is not None:
         s = progress_stats(progress)
-        acc = "—" if s["accuracy"] is None else f'{s["accuracy"]}%'
-        mini = (f'<div class="ast-mini" aria-label="Progress"><span>✅ {s["mastered"]} mastered</span>'
-                f'<span>📅 {s["due"]} due</span><span>🎯 {acc}</span><span>🔥 {s["streak"]}</span></div>')
-    _html(f'<div class="ast-glass ast-compact"><div class="ast-compact-title">{html.escape(title)} '
-          f'<span class="ast-grad-text">{html.escape(accent)}</span>'
-          f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>{mini}</div>')
+        acc = "—" if s["accuracy"] is None else f"{s['accuracy']}%"
+        mini = (
+            f'<div class="ast-mini" aria-label="Progress"><span>✅ {s["mastered"]} mastered</span>'
+            f"<span>📅 {s['due']} due</span><span>🎯 {acc}</span><span>🔥 {s['streak']}</span></div>"
+        )
+    _html(
+        f'<div class="ast-glass ast-compact"><div class="ast-compact-title">{html.escape(title)} '
+        f'<span class="ast-grad-text">{html.escape(accent)}</span>'
+        f'<span class="ast-chip {html.escape(kind)}">{html.escape(mode)}</span></div>{mini}</div>'
+    )
 
 
 # ---------------- chat ----------------
+
 
 def result_banner(passed: bool, concept: str) -> None:
     """Big, unmissable verdict at the top of a graded reply."""
     c = html.escape(concept)
     if passed:
-        _html(f'<div class="ast-result pass" role="status"><div class="ico" aria-hidden="true">✓</div><div>'
-              f'<b>Correct</b><span class="sub">“{c}” moved to Mastered</span></div></div>')
+        _html(
+            f'<div class="ast-result pass" role="status"><div class="ico" aria-hidden="true">✓</div><div>'
+            f'<b>Correct</b><span class="sub">“{c}” moved to Mastered</span></div></div>'
+        )
     else:
-        _html(f'<div class="ast-result fail" role="status"><div class="ico" aria-hidden="true">↻</div><div>'
-              f'<b>Not quite</b><span class="sub">“{c}” added to Needs review — you’ll see it again</span></div></div>')
+        _html(
+            f'<div class="ast-result fail" role="status"><div class="ico" aria-hidden="true">↻</div><div>'
+            f'<b>Not quite</b><span class="sub">“{c}” added to Needs review — you’ll see it again</span></div></div>'
+        )
 
 
 def user_bubble(text: str, initials: str, picture: str | None = None) -> None:
-    avatar = (f'<img class="ast-avatar-sm" src="{html.escape(picture, quote=True)}" alt="" referrerpolicy="no-referrer">'
-              if picture else f'<div class="ast-avatar-sm">{html.escape(initials)}</div>')
+    avatar = (
+        f'<img class="ast-avatar-sm" src="{html.escape(picture, quote=True)}" alt="" referrerpolicy="no-referrer">'
+        if picture
+        else f'<div class="ast-avatar-sm">{html.escape(initials)}</div>'
+    )
     body = html.escape(text).replace("\n", "<br>")
     _html(f'<div class="ast-row"><div class="ast-bubble">{body}</div>{avatar}</div>')
 
@@ -258,7 +325,7 @@ def _split_question(md: str) -> tuple[str, str]:
             last_q = i
     if last_q == -1 or last_q < len(paras) - 2:  # no question, or it isn't near the end
         return md, ""
-    if last_q == 0 and len(paras[0]) > 400:      # one long block: don't box the whole reply
+    if last_q == 0 and len(paras[0]) > 400:  # one long block: don't box the whole reply
         return md, ""
     return "\n\n".join(paras[:last_q]), "\n\n".join(paras[last_q:])
 
@@ -269,7 +336,10 @@ def tutor_reply(md: str, key: str, allowed: Sequence[int] | None = None) -> None
         st.markdown(_badge_citations(body, allowed))
     if question:
         with st.container(key=f"qcard_{key}"):
-            _html('<div class="ast-qlabel"><span class="ast-pulse"></span><span class="ast-grad-text">Your turn</span></div>')
+            _html(
+                '<div class="ast-qlabel"><span class="ast-pulse"></span>'
+                '<span class="ast-grad-text">Your turn</span></div>'
+            )
             st.markdown(_badge_citations(question, allowed))
 
 
@@ -297,6 +367,7 @@ def meta_badges(items: Sequence[tuple[str, str]]) -> None:
 
 # ---------------- retrieval panel ----------------
 
+
 def _bar(kind: str, frac: float | None) -> str:
     width = 0 if frac is None else max(3, min(100, round(frac * 100)))
     return f'<div class="ast-bar {kind}"><span style="width:{width}%"></span></div>'
@@ -308,11 +379,13 @@ def _mix(hits: Sequence[dict]) -> str:
     d = sum(1 for h in hits if h["dense_rank"] and not h["bm25_rank"])
     b = sum(1 for h in hits if h["bm25_rank"] and h["dense_rank"])
     n = max(len(hits), 1)
-    return (f'<div class="ast-eyebrow">Where the context came from</div><div class="ast-mix">'
-            f'<span class="b" style="width:{100*b/n}%"></span><span class="s" style="width:{100*s/n}%"></span>'
-            f'<span class="d" style="width:{100*d/n}%"></span></div><div class="ast-legend">'
-            f'<span>🟣 both retrievers · {b}</span><span>🟠 keyword (BM25) only · {s}</span>'
-            f'<span>🔵 vectors only · {d}</span></div>')
+    return (
+        f'<div class="ast-eyebrow">Where the context came from</div><div class="ast-mix">'
+        f'<span class="b" style="width:{100 * b / n}%"></span><span class="s" style="width:{100 * s / n}%"></span>'
+        f'<span class="d" style="width:{100 * d / n}%"></span></div><div class="ast-legend">'
+        f"<span>🟣 both retrievers · {b}</span><span>🟠 keyword (BM25) only · {s}</span>"
+        f"<span>🔵 vectors only · {d}</span></div>"
+    )
 
 
 def chunk_cards(hits: Sequence[dict]) -> None:
@@ -327,12 +400,13 @@ def chunk_cards(hits: Sequence[dict]) -> None:
             tags.append(f'<span class="ast-tag s">BM25 #{h["bm25_rank"]}</span>')
         if h["dense_rank"]:
             tags.append(f'<span class="ast-tag d">Vector #{h["dense_rank"]}</span>')
-        bm = f'{h["bm25_score"]:.2f}' if h["bm25_score"] is not None else "—"
-        cos = f'{h["cosine"]:.3f}' if h["cosine"] is not None else "—"
+        bm = f"{h['bm25_score']:.2f}" if h["bm25_score"] is not None else "—"
+        cos = f"{h['cosine']:.3f}" if h["cosine"] is not None else "—"
+        bm25_frac = (h["bm25_score"] or 0) / max_bm25 if h["bm25_score"] else None
         scores = (
-            f'<span>BM25</span>{_bar("bm25", (h["bm25_score"] or 0) / max_bm25 if h["bm25_score"] else None)}<span>{bm}</span>'
-            f'<span>Cosine</span>{_bar("dense", h["cosine"])}<span>{cos}</span>'
-            f'<span>RRF</span>{_bar("rrf", h["rrf"] / max_rrf)}<span>{h["rrf"]:.4f}</span>'
+            f"<span>BM25</span>{_bar('bm25', bm25_frac)}<span>{bm}</span>"
+            f"<span>Cosine</span>{_bar('dense', h['cosine'])}<span>{cos}</span>"
+            f"<span>RRF</span>{_bar('rrf', h['rrf'] / max_rrf)}<span>{h['rrf']:.4f}</span>"
         )
         _html(
             f'<div class="ast-chunk"><div class="ast-chunk-head"><span class="ast-page">Page {int(h["page"])}</span>'
@@ -358,8 +432,14 @@ def retrieval_panel(hits: Sequence[dict], n_answer: int | None = None) -> None:
 # ---------------- agent trace ----------------
 
 _TRACE_ICON = {"llm": "✨", "tool": "🛠️", "retrieve": "🔎", "augment": "🧩", "fallback": "↪", "event": "🛡️"}
-_TRACE_KIND = {"llm": "model call", "tool": "tool call", "retrieve": "retrieval", "augment": "prompt",
-               "fallback": "fallback", "event": "check"}
+_TRACE_KIND = {
+    "llm": "model call",
+    "tool": "tool call",
+    "retrieve": "retrieval",
+    "augment": "prompt",
+    "fallback": "fallback",
+    "event": "check",
+}
 
 
 def _dur(ms: float) -> str:
@@ -375,26 +455,26 @@ def _trace_lines(step: dict) -> tuple[str, list[str]]:
     if kind == "llm":
         model = d.get("model") or step["name"]
         title = step["name"] if "model" in d else f"Gemini · {model}"
-        lines = [f'→ {e(d.get("decision", ""))}'] + ([f'model {e(model)}'] if "model" in d else [])
+        lines = [f"→ {e(d.get('decision', ''))}"] + ([f"model {e(model)}"] if "model" in d else [])
         if d.get("check"):  # the lite tutor's reasoning, written before its verdict
-            lines.insert(0, f'reasoning: {e(d["check"])}')
+            lines.insert(0, f"reasoning: {e(d['check'])}")
     elif kind == "tool":
-        title = f'{step["name"]}()'
-        lines = [f'<code>{e(d.get("args", ""))}</code>', f'↳ {e(d.get("result", ""))}']
+        title = f"{step['name']}()"
+        lines = [f"<code>{e(d.get('args', ''))}</code>", f"↳ {e(d.get('result', ''))}"]
         if pages:
             lines.append(f"pages {pages}")
     elif kind == "retrieve":
         title = step["name"]
         mode = "hybrid BM25 + vectors" if d.get("mode") == "hybrid" else "BM25 keyword"
-        lines = [f'“{e(d.get("query", ""))}”', f'{mode} · {pages or "no passages"}']
+        lines = [f"“{e(d.get('query', ''))}”", f"{mode} · {pages or 'no passages'}"]
         if d.get("confidence"):
-            lines.append(f'confidence: {e(d["confidence"])}')
+            lines.append(f"confidence: {e(d['confidence'])}")
     elif kind == "augment":
         title = step["name"]
-        lines = [f'{d.get("passages", 0)} passages · {d.get("chars", 0):,} characters']
+        lines = [f"{d.get('passages', 0)} passages · {d.get('chars', 0):,} characters"]
     elif kind == "fallback":
         title = f"Fallback · {step['name']}"
-        lines = [f'{e(d.get("failed", ""))} returned {e(d.get("error", "error"))}, retrying on {e(d.get("to", ""))}']
+        lines = [f"{e(d.get('failed', ''))} returned {e(d.get('error', 'error'))}, retrying on {e(d.get('to', ''))}"]
     else:
         title, lines = step["name"], ([e(d["result"])] if d.get("result") else [])
     if d.get("error") and kind != "fallback":  # fallback rows already say what failed
@@ -409,18 +489,23 @@ def trace_panel(trace: dict | None) -> None:
         return
     total = max(trace["total_ms"], 1.0)
     c, u = trace["counts"], trace.get("usage") or {}
-    label = f'🧭 Agent trace · {c["llm"]} model call{"s" * (c["llm"] != 1)}'
+    label = f"🧭 Agent trace · {c['llm']} model call{'s' * (c['llm'] != 1)}"
     if c["tool"]:
-        label += f' · {c["tool"]} tool call{"s" * (c["tool"] != 1)}'
+        label += f" · {c['tool']} tool call{'s' * (c['tool'] != 1)}"
     label += f" · {_dur(total)}"
     with st.expander(label):
-        chips = [f'<span>⏱ {_dur(total)} total</span>', f'<span>✨ {c["llm"]} model</span>',
-                 f'<span>🛠️ {c["tool"]} tools</span>']
+        chips = [
+            f"<span>⏱ {_dur(total)} total</span>",
+            f"<span>✨ {c['llm']} model</span>",
+            f"<span>🛠️ {c['tool']} tools</span>",
+        ]
         if c["fallback"]:
-            chips.append(f'<span>↪ {c["fallback"]} fallback</span>')
+            chips.append(f"<span>↪ {c['fallback']} fallback</span>")
         if u.get("total"):
-            chips.append(f'<span title="Reported for the final model call">🔢 {u.get("prompt", 0):,} in · '
-                         f'{u.get("output", 0):,} out tokens</span>')
+            chips.append(
+                f'<span title="Reported for the final model call">🔢 {u.get("prompt", 0):,} in · '
+                f"{u.get('output', 0):,} out tokens</span>"
+            )
         rows = []
         for i, s in enumerate(trace["steps"], 1):
             title, lines = _trace_lines(s)
@@ -428,7 +513,8 @@ def trace_panel(trace: dict | None) -> None:
             width = max(0.8, 100 * s["ms"] / total)
             rows.append(
                 f'<div class="ast-trace-row {s["kind"]}{"" if s["ok"] else " bad"}">'
-                f'<div class="ast-trace-n">{i}</div><div class="ast-trace-ico" aria-hidden="true">{_TRACE_ICON.get(s["kind"], "•")}</div>'
+                f'<div class="ast-trace-n">{i}</div>'
+                f'<div class="ast-trace-ico" aria-hidden="true">{_TRACE_ICON.get(s["kind"], "•")}</div>'
                 f'<div class="ast-trace-main"><div class="ast-trace-title">{html.escape(title)}'
                 f'<span class="ast-trace-kind">{_TRACE_KIND.get(s["kind"], s["kind"])}</span></div>'
                 + "".join(f'<div class="ast-trace-line">{ln}</div>' for ln in lines)

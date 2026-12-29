@@ -13,9 +13,10 @@ from __future__ import annotations
 import functools
 import re
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 PREVIEW_CHARS = 240
 
@@ -44,7 +45,7 @@ def usage(response: Any) -> dict:
 
 @dataclass
 class Step:
-    kind: str       # "llm" | "tool" | "retrieve" | "augment" | "fallback" | "event"
+    kind: str  # "llm" | "tool" | "retrieve" | "augment" | "fallback" | "event"
     name: str
     start_ms: float
     ms: float = 0.0
@@ -80,8 +81,14 @@ class Tracer:
 
     def on_fallback(self, failed: str, nxt: str, error: Exception) -> None:
         code = getattr(error, "code", None)
-        self.event("fallback", f"{failed} → {nxt}", ok=False, failed=failed, to=nxt,
-                   error=f"{code}" if code else preview(error, 80))
+        self.event(
+            "fallback",
+            f"{failed} → {nxt}",
+            ok=False,
+            failed=failed,
+            to=nxt,
+            error=f"{code}" if code else preview(error, 80),
+        )
 
     def wrap_tool(self, fn: Callable) -> Callable:
         """Same name/signature/docstring (so the SDK builds the same declaration), plus tracing."""
@@ -100,23 +107,42 @@ class Tracer:
 
     def fill_llm_gaps(self, start_ms: float, end_ms: float, model: str, ok: bool = True) -> None:
         """Insert a "Gemini call" step for each gap between tool/fallback steps in [start, end]."""
-        inner = sorted((s for s in self.steps if s.kind in ("tool", "fallback") and s.start_ms >= start_ms),
-                       key=lambda s: s.start_ms)
+        inner = sorted(
+            (s for s in self.steps if s.kind in ("tool", "fallback") and s.start_ms >= start_ms),
+            key=lambda s: s.start_ms,
+        )
         # During a fallback the earlier gaps belong to the model that failed.
         current = next((s.detail["failed"] for s in inner if s.kind == "fallback"), model)
         cursor, ordered = start_ms, []
         for s in inner:
             if s.kind == "fallback":
-                ordered.append(Step("llm", current, cursor, round(s.start_ms - cursor, 1), ok=False,
-                                    detail={"decision": f"failed ({s.detail['error']}) — falling back"}))
+                ordered.append(
+                    Step(
+                        "llm",
+                        current,
+                        cursor,
+                        round(s.start_ms - cursor, 1),
+                        ok=False,
+                        detail={"decision": f"failed ({s.detail['error']}) — falling back"},
+                    )
+                )
                 current = s.detail["to"]
             else:
-                ordered.append(Step("llm", current, cursor, round(s.start_ms - cursor, 1),
-                                    detail={"decision": f"call {s.name}()"}))
+                ordered.append(
+                    Step("llm", current, cursor, round(s.start_ms - cursor, 1), detail={"decision": f"call {s.name}()"})
+                )
             ordered.append(s)
             cursor = s.start_ms + s.ms
-        ordered.append(Step("llm", current, cursor, round(end_ms - cursor, 1), ok=ok,
-                            detail={"decision": "final reply" if ok else "failed"}))
+        ordered.append(
+            Step(
+                "llm",
+                current,
+                cursor,
+                round(end_ms - cursor, 1),
+                ok=ok,
+                detail={"decision": "final reply" if ok else "failed"},
+            )
+        )
         inner_ids = {id(s) for s in inner}
         # Rebuild in true order: model call -> the tool it requested -> next model call ...
         self.steps = [s for s in self.steps if id(s) not in inner_ids] + ordered

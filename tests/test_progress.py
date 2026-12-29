@@ -1,6 +1,7 @@
 import json
 
 from study_tutor.learning import progress_store as ps
+
 BOOK = "Ruby Notes.pdf"
 
 

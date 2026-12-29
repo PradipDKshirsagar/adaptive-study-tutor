@@ -19,11 +19,11 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from study_tutor.retrieval import grounding
+from study_tutor.agent.tracing import Tracer, preview, usage
 from study_tutor.learning import scheduler
 from study_tutor.llm.gemini_client import generate_with_fallback
+from study_tutor.retrieval import grounding
 from study_tutor.retrieval.hybrid import Hit, HybridIndex
-from study_tutor.agent.tracing import Tracer, preview, usage
 
 LITE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 HISTORY_TURNS = 6  # recent messages sent for conversational context (keeps prompts small)
@@ -31,14 +31,24 @@ HISTORY_TURNS = 6  # recent messages sent for conversational context (keeps prom
 
 class TutorReply(BaseModel):
     graded_answer: bool = Field(description="True only if the student's latest message answered a quiz question.")
-    concept: str = Field(description="Short lowercase name of the concept that was graded; empty if graded_answer is false.")
+    concept: str = Field(
+        description="Short lowercase name of the concept that was graded; empty if graded_answer is false."
+    )
     # Gemini fills JSON fields in schema order, so the reasoning field must come BEFORE the verdict:
     # with `passed` first, the model committed to a verdict and then wrote feedback contradicting it.
-    check: str = Field(default="", description=(
-        "Only if graded_answer: one sentence — what the passages say on this point, and whether the "
-        "student's answer says the same thing. Empty otherwise."))
-    passed: bool = Field(description="Whether the graded answer was correct; must agree with `check`. False if graded_answer is false.")
-    message: str = Field(description="Markdown reply to the student: feedback with page citations, then ONE new question.")
+    check: str = Field(
+        default="",
+        description=(
+            "Only if graded_answer: one sentence — what the passages say on this point, and whether the "
+            "student's answer says the same thing. Empty otherwise."
+        ),
+    )
+    passed: bool = Field(
+        description="Whether the graded answer was correct; must agree with `check`. False if graded_answer is false."
+    )
+    message: str = Field(
+        description="Markdown reply to the student: feedback with page citations, then ONE new question."
+    )
 
 
 @dataclass
@@ -60,7 +70,7 @@ def pick_focus(progress: dict, index: HybridIndex) -> str:
     due = scheduler.queue(progress)
     if due:
         return due[0]["concept"]
-    chunk = random.choice([c for c, skip in zip(index.chunks, index.skip) if not skip] or index.chunks)
+    chunk = random.choice([c for c, skip in zip(index.chunks, index.skip, strict=True) if not skip] or index.chunks)
     return " ".join(chunk["text"].split()[:25])
 
 
@@ -75,12 +85,22 @@ def _passages(hits: list[Hit]) -> str:
 LOW_CONFIDENCE_RULE = """0. RETRIEVAL CONFIDENCE IS LOW: the passages may not cover the student's message. If they don't,
    say plainly that the textbook doesn't seem to cover it — do NOT answer from general knowledge —
    and suggest a related topic the passages do cover.
-"""
+"""  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
 
-def build_prompt(progress: dict, source: str, messages: list[dict], user_msg: str,
-                 answer_hits: list[Hit], focus_hits: list[Hit], focus: str, low_confidence: bool = False) -> str:
-    recent = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages[-HISTORY_TURNS:]) or "(start of session)"
+def build_prompt(
+    progress: dict,
+    source: str,
+    messages: list[dict],
+    user_msg: str,
+    answer_hits: list[Hit],
+    focus_hits: list[Hit],
+    focus: str,
+    low_confidence: bool = False,
+) -> str:
+    recent = (
+        "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages[-HISTORY_TURNS:]) or "(start of session)"
+    )
     return f"""You are an adaptive study tutor for the textbook "{source}".
 
 LEARNER STATE
@@ -113,11 +133,17 @@ INSTRUCTIONS
    with concept + passed. Reuse an existing concept name from LEARNER STATE when it matches.
 2. If it is a question or a request (e.g. "quiz me"): answer from the passages with page citations; graded_answer=false.
 3. Then ask exactly ONE concise new question, based ONLY on the passages for the next question.
-4. Never invent facts or page numbers not present in the passages. Keep the message under 180 words."""
+4. Never invent facts or page numbers not present in the passages. Keep the message under 180 words."""  # noqa: E501 - prompt/report text: its line breaks are part of the output
 
 
-def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
-             messages: list[dict], user_msg: str, known_pages: Iterable[int] = ()) -> TurnResult:
+def run_turn(
+    client: genai.Client,
+    index: HybridIndex,
+    progress: dict,
+    messages: list[dict],
+    user_msg: str,
+    known_pages: Iterable[int] = (),
+) -> TurnResult:
     """One tutoring turn. `known_pages` = pages retrieved earlier in this chat (valid citations too)."""
     t0 = time.perf_counter()
     tracer = Tracer()
@@ -129,35 +155,55 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
         answer_hits, mode = index.search(client, query, top_k=4)
         # Checked against the student's message AND the tutor's last question, so a wrong answer
         # to a well-grounded question isn't mistaken for a retrieval failure.
-        conf = grounding.retrieval_confidence([user_msg, last_q], [h.chunk["text"] for h in answer_hits],
-                                              [h.cosine for h in answer_hits])
-        d.update(mode=mode, pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)),
-                 confidence=("weak" if conf.weak else "strong") + f" — {conf.reason}")
+        conf = grounding.retrieval_confidence(
+            [user_msg, last_q], [h.chunk["text"] for h in answer_hits], [h.cosine for h in answer_hits]
+        )
+        d.update(
+            mode=mode,
+            pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)),
+            confidence=("weak" if conf.weak else "strong") + f" — {conf.reason}",
+        )
 
     # 1b) CORRECTIVE RETRIEVAL — only when the first attempt looks weak (costs one small extra call)
     rewrites: list[str] = []
     if conf.weak and len(index):
         try:
             with tracer.span("llm", "Gemini · rewrite query") as d:
-                rewrites, rw_model = grounding.rewrite_queries(client, LITE_MODELS, user_msg, index.source,
-                                                               on_fallback=tracer.on_fallback)
+                rewrites, rw_model = grounding.rewrite_queries(
+                    client, LITE_MODELS, user_msg, index.source, on_fallback=tracer.on_fallback
+                )
                 d.update(model=rw_model, decision=f"{len(rewrites)} new queries" if rewrites else "no better query")
         except Exception:
             rewrites = []  # busy model: keep the first results rather than failing the turn
         if rewrites:
-            with tracer.span("retrieve", f"Corrective retrieval · {len(rewrites)} rewritten queries",
-                             query=preview(" | ".join(rewrites), 160)) as d:
+            with tracer.span(
+                "retrieve",
+                f"Corrective retrieval · {len(rewrites)} rewritten queries",
+                query=preview(" | ".join(rewrites), 160),
+            ) as d:
                 answer_hits, mode2 = grounding.corrective_search(client, index, rewrites, answer_hits, top_k=4)
                 mode = "hybrid" if "hybrid" in (mode, mode2) else mode
-                conf = grounding.retrieval_confidence([user_msg, last_q, *rewrites], [h.chunk["text"] for h in answer_hits],
-                                                      [h.cosine for h in answer_hits])
-                d.update(mode=mode, pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)),
-                         confidence=("still weak" if conf.weak else "strong") + f" — {conf.reason}")
+                conf = grounding.retrieval_confidence(
+                    [user_msg, last_q, *rewrites],
+                    [h.chunk["text"] for h in answer_hits],
+                    [h.cosine for h in answer_hits],
+                )
+                d.update(
+                    mode=mode,
+                    pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)),
+                    confidence=("still weak" if conf.weak else "strong") + f" — {conf.reason}",
+                )
     focus = pick_focus(progress, index)
     due = scheduler.queue(progress)
-    tracer.event("event", "Planner · next focus",
-                 result=(f"review “{focus}” — {due[0]['label']}, {len(due)} due" if due
-                         else "nothing due — new material from a random passage"))
+    tracer.event(
+        "event",
+        "Planner · next focus",
+        result=(
+            f"review “{focus}” — {due[0]['label']}, {len(due)} due"
+            if due
+            else "nothing due — new material from a random passage"
+        ),
+    )
     seen = {id(h.chunk) for h in answer_hits}
     with tracer.span("retrieve", "Retrieve · for the next question", query=preview(focus, 120)) as d:
         focus_hits, fmode = index.search(client, focus, top_k=4)
@@ -166,8 +212,9 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
 
     # 2) AUGMENT
     with tracer.span("augment", "Build prompt") as d:
-        prompt = build_prompt(progress, index.source, messages, user_msg, answer_hits, focus_hits, focus,
-                              low_confidence=conf.weak)
+        prompt = build_prompt(
+            progress, index.source, messages, user_msg, answer_hits, focus_hits, focus, low_confidence=conf.weak
+        )
         d.update(chars=len(prompt), passages=len(answer_hits) + len(focus_hits))
 
     # 3) GENERATE — single call, structured output
@@ -185,28 +232,53 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
     reply = response.parsed if isinstance(response.parsed, TutorReply) else _parse_fallback(response.text)
     tracer.fill_llm_gaps(start, tracer.now_ms(), model)  # one step per model tried, failures included
     tracer.usage = usage(response)
-    tracer.steps[-1].detail["decision"] = (f"graded “{reply.concept}”: {'correct' if reply.passed else 'incorrect'}"
-                                           if reply.graded_answer else "answered, no grade")
+    tracer.steps[-1].detail["decision"] = (
+        f"graded “{reply.concept}”: {'correct' if reply.passed else 'incorrect'}"
+        if reply.graded_answer
+        else "answered, no grade"
+    )
     if reply.graded_answer and reply.check:
         tracer.steps[-1].detail["check"] = preview(reply.check, 200)
 
     # 4) VERIFY — every cited page must be one we actually retrieved (now or earlier in the chat)
     allowed = {h.chunk["page"] for h in answer_hits + focus_hits} | set(known_pages)
     citations = grounding.check_citations(reply.message, allowed)
-    tracer.event("event", "Citation check", ok=not citations["unsupported"],
-                 result=(f'{len(citations["cited"])} cited, all in sources' if not citations["unsupported"]
-                         else f'not in sources: {", ".join(f"p. {p}" for p in citations["unsupported"])}'))
+    tracer.event(
+        "event",
+        "Citation check",
+        ok=not citations["unsupported"],
+        result=(
+            f"{len(citations['cited'])} cited, all in sources"
+            if not citations["unsupported"]
+            else f"not in sources: {', '.join(f'p. {p}' for p in citations['unsupported'])}"
+        ),
+    )
 
-    return TurnResult(reply=reply, hits=answer_hits + focus_hits, retrieval_mode=mode,
-                      model=model, latency_s=time.perf_counter() - t0, focus=focus,
-                      n_answer_hits=len(answer_hits), trace=tracer.to_dict(),
-                      grounding={"confidence": conf.to_dict(), "rewrites": rewrites, "citations": citations,
-                                 "allowed_pages": sorted(allowed)})
+    return TurnResult(
+        reply=reply,
+        hits=answer_hits + focus_hits,
+        retrieval_mode=mode,
+        model=model,
+        latency_s=time.perf_counter() - t0,
+        focus=focus,
+        n_answer_hits=len(answer_hits),
+        trace=tracer.to_dict(),
+        grounding={
+            "confidence": conf.to_dict(),
+            "rewrites": rewrites,
+            "citations": citations,
+            "allowed_pages": sorted(allowed),
+        },
+    )
 
 
 def _parse_fallback(text: str | None) -> TutorReply:
     try:
         return TutorReply.model_validate(json.loads(text or ""))
     except Exception:
-        return TutorReply(graded_answer=False, concept="", passed=False,
-                          message=text or "_(No reply — please send your message again.)_")
+        return TutorReply(
+            graded_answer=False,
+            concept="",
+            passed=False,
+            message=text or "_(No reply — please send your message again.)_",
+        )

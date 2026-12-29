@@ -15,13 +15,11 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from study_tutor import auth
-from study_tutor import config
-from study_tutor.llm import gemini_client
-from study_tutor.retrieval import hybrid
-from study_tutor.learning import progress_store
-from study_tutor.retrieval import rag
+from study_tutor import auth, config
 from study_tutor.agent.lite_tutor import TutorReply
+from study_tutor.learning import progress_store
+from study_tutor.llm import gemini_client
+from study_tutor.retrieval import hybrid, rag
 from tests.conftest import CHUNKS, FakeModels, ScriptedChat, api_error, unit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +27,7 @@ USER = auth.CurrentUser(email="ann@example.com", name="Ann Lee")
 
 
 # ---------- fixtures & helpers ----------
+
 
 def fake_chat(owner, model):
     """app.py's Gemini: search, then (optionally) grade via log_attempt, then answer."""
@@ -45,8 +44,12 @@ def fake_chat(owner, model):
 class FakeGemini:
     def __init__(self):
         self.models = FakeModels({"mitosis": 0, "photosynthesis": 1, "meiosis": 2, "atp": 3})
-        self.models.reply = TutorReply(graded_answer=True, concept="mitosis", passed=False,
-                                       message="Not quite — there are four phases (p. 10).\n\nName the first phase?")
+        self.models.reply = TutorReply(
+            graded_answer=True,
+            concept="mitosis",
+            passed=False,
+            message="Not quite — there are four phases (p. 10).\n\nName the first phase?",
+        )
         self.fail: dict[str, Exception] = {}
         self.grade: bool | None = True
         self.chats = SimpleNamespace(create=lambda model, config, history: fake_chat(self, model))
@@ -99,6 +102,7 @@ def user_progress() -> dict:
 
 # ---------- gates ----------
 
+
 @pytest.mark.parametrize("app", ["app_lite.py", "app.py"])
 def test_missing_api_key_stops_with_an_explanation(monkeypatch, app):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
@@ -133,6 +137,7 @@ def test_progress_from_before_sign_in_is_claimed_once(gemini):
 
 # ---------- lite app ----------
 
+
 def test_lite_without_a_book_asks_for_an_upload(gemini):
     at = run("app_lite.py")
     assert "Let’s get you set up" in page_html(at) and at.chat_input[0].disabled
@@ -155,8 +160,8 @@ def test_lite_graded_turn_shows_banner_compact_header_panels_and_saves_progress(
     assert "ast-result fail" in html and "Not quite" in html and "“mitosis” added to Needs review" in html
     assert "ast-compact" in html and "ast-title" not in html and "ast-stats" not in html
     labels = expander_labels(at)
-    assert any(l.startswith("🔎 Retrieved context") for l in labels)
-    assert any(l.startswith("🧭 Agent trace · 1 model call") for l in labels)
+    assert any(lab.startswith("🔎 Retrieved context") for lab in labels)
+    assert any(lab.startswith("🧭 Agent trace · 1 model call") for lab in labels)
     assert user_progress()["weak_concepts"] == ["mitosis"]
     assert gemini.models.gen_calls == ["gemini-3.5-flash-lite"]  # exactly one LLM call
 
@@ -199,6 +204,7 @@ def test_lite_shows_hybrid_mode_when_vectors_match(gemini):
 
 # ---------- agentic app ----------
 
+
 def test_agent_home_view(gemini):
     vector_book()
     at = run("app.py")
@@ -209,12 +215,14 @@ def test_agent_home_view(gemini):
 def test_agent_header_lists_every_tool_after_the_agent(gemini):
     """The header must match the real tools, and show the agent driving them (not a fixed pipeline)."""
     import re
+
     from study_tutor.agent.tutor import make_tools
+
     vector_book()
     nodes = re.findall(r'class="ast-node[^"]*">([^<]+)</span>', page_html(run("app.py")))
     labels = [n.split(" ", 1)[1] for n in nodes]
     tools = [f"{t.__name__}()" for t in make_tools(None, lambda: None)]
-    assert labels[labels.index("Gemini agent") + 1:] == tools
+    assert labels[labels.index("Gemini agent") + 1 :] == tools
 
 
 def test_agent_turn_logs_via_tool_and_shows_banner_and_trace(gemini):
@@ -222,7 +230,9 @@ def test_agent_turn_logs_via_tool_and_shows_banner_and_trace(gemini):
     at = send(run("app.py"), "prophase, metaphase, anaphase, telophase")
     html = page_html(at)
     assert "ast-result pass" in html and "Correct" in html and "ast-compact" in html
-    assert any(l == "🧭 Agent trace · 3 model calls · 2 tool calls · " + l.rsplit("· ", 1)[1] for l in expander_labels(at))
+    assert any(
+        lab.rsplit(" · ", 1)[0] == "🧭 Agent trace · 3 model calls · 2 tool calls" for lab in expander_labels(at)
+    )
     meta = at.session_state["messages"][-1]["meta"]
     assert meta["logged"] == "mitosis" and meta["passed"] is True and meta["model"] == config.CHAT_MODEL
     assert user_progress()["mastered_concepts"] == ["mitosis"]
@@ -252,7 +262,7 @@ def test_agent_failure_keeps_the_trace_for_debugging(gemini, monkeypatch):
     last = at.session_state["messages"][-1]
     assert "overloaded" in last["content"]
     assert last["meta"]["trace"]["counts"]["fallback"] == 1
-    assert any(l.startswith("🧭 Agent trace") for l in expander_labels(at))
+    assert any(lab.startswith("🧭 Agent trace") for lab in expander_labels(at))
 
 
 def test_agent_new_chat_clears_the_gemini_history_too(gemini):
@@ -264,14 +274,19 @@ def test_agent_new_chat_clears_the_gemini_history_too(gemini):
 
 # ---------- grounding in the UI ----------
 
+
 def badges(at: AppTest) -> str:
     return " ".join(m.value for m in at.markdown if "-badge[" in m.value)
 
 
 def test_lite_flags_a_citation_to_a_page_that_was_never_retrieved(gemini):
     lite_book()
-    gemini.models.reply = TutorReply(graded_answer=False, concept="", passed=False,
-                                     message="Four phases (p. 10), as also shown (p. 77).\n\nWhat comes first?")
+    gemini.models.reply = TutorReply(
+        graded_answer=False,
+        concept="",
+        passed=False,
+        message="Four phases (p. 10), as also shown (p. 77).\n\nWhat comes first?",
+    )
     at = send(run("app_lite.py"), "what are the phases of mitosis")
     b = badges(at)
     assert ":red-badge[⚠️ p. 77 · not in sources]" in b and ":violet-badge[📄 p. 10]" in b
@@ -295,6 +310,7 @@ def test_new_chat_forgets_retrieved_pages(gemini):
 
 
 # ---------- spaced repetition in the UI ----------
+
 
 def sidebar_html(at: AppTest) -> str:
     return " ".join(m.value for m in at.sidebar.markdown)

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Sequence
-from typing import Any, Callable
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from google import genai
 from google.genai import errors, types
@@ -23,11 +23,12 @@ FALLBACK_ON = {404, 429, 500, 503, 504}
 DEFAULT_FALLBACKS = "gemini-3.5-flash-lite"
 
 
-def make_client(api_key: str | None = None, attempts: int = 5,
-                initial_delay: float = 2.0, max_delay: float = 20.0) -> genai.Client:
+def make_client(
+    api_key: str | None = None, attempts: int = 5, initial_delay: float = 2.0, max_delay: float = 20.0
+) -> genai.Client:
     """Defaults retry ~2s, 4s, 8s, 16s (+ jitter) ≈ 30-45s per model before giving up."""
     retry = types.HttpRetryOptions(
-        attempts=attempts,     # including the original call
+        attempts=attempts,  # including the original call
         initial_delay=initial_delay,
         max_delay=max_delay,
         http_status_codes=[408, 500, 502, 503, 504],
@@ -65,8 +66,9 @@ def _call_tool(call: Any, tools: dict[str, Callable], on_unknown: UnknownToolFn 
     return types.Part.from_function_response(name=name, response=response, id=getattr(call, "id", None))
 
 
-def run_tool_loop(chat: Any, message, tools: Sequence[Callable], max_calls: int,
-                  on_unknown: UnknownToolFn | None = None) -> types.GenerateContentResponse:
+def run_tool_loop(
+    chat: Any, message, tools: Sequence[Callable], max_calls: int, on_unknown: UnknownToolFn | None = None
+) -> types.GenerateContentResponse:
     """Manual function-calling loop: send, run requested tools, send their results, repeat."""
     by_name = {t.__name__: t for t in tools}
     response = chat.send_message(message)
@@ -154,13 +156,20 @@ def quota_kind(e: Exception) -> str | None:
 def friendly_error(e: Exception) -> str:
     if isinstance(e, errors.APIError):
         if e.code == 503:
-            return "Gemini is overloaded right now (503) on every model tried. Wait a minute and send your message again."
+            return (
+                "Gemini is overloaded right now (503) on every model tried. Wait a minute and send your message again."
+            )
         if e.code == 404:
             return f"Model not available to this account (404): {e.message}"
         if e.code == 429:
             if quota_kind(e) == "daily":
-                return ("Daily free-tier quota used up (429) on every model tried. It resets at midnight Pacific "
-                        "time; until then, use a paid key or try again tomorrow.")
-            return "Rate limit / quota reached (429) on every model tried. Wait a minute (or check your quota) and try again."
+                return (
+                    "Daily free-tier quota used up (429) on every model tried. It resets at midnight Pacific "
+                    "time; until then, use a paid key or try again tomorrow."
+                )
+            return (
+                "Rate limit / quota reached (429) on every model tried. "
+                "Wait a minute (or check your quota) and try again."
+            )
         return f"Gemini API error {e.code}: {e.message}"
     return f"Unexpected error: {e}"

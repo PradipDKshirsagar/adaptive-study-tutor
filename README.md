@@ -13,18 +13,24 @@ It's built as a small but complete AI agent system:
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-182_passing-2EA44F?logo=pytest&logoColor=white)
-![Coverage](https://img.shields.io/badge/coverage-92%25-2EA44F)
+[![CI](https://github.com/PradipDKshirsagar/adaptive-study-tutor/actions/workflows/ci.yml/badge.svg)](https://github.com/PradipDKshirsagar/adaptive-study-tutor/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/coverage-92%25_(gate_88%25)-2EA44F)
+![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 ![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
 
-| Dashboard: spaced-repetition reviews due | Agent trace: every step of a turn, with the grader's reasoning |
+**The agent at work:** in one graded turn, Gemini calls `search_textbook()`, reads p. 85, grades the answer and calls `log_attempt()`, which schedules a review for today.
+
+![Agentic tutor trace: model calls and tool calls with arguments and results](docs/screenshots/agent_trace.png)
+
+| Dashboard: spaced-repetition reviews due | Lite pipeline trace: every step of a turn, with the grader's reasoning |
 |---|---|
-| ![Dashboard with SM-2 reviews due](docs/screenshots/home.png) | ![Agent trace panel](docs/screenshots/trace.png) |
+| ![Dashboard with SM-2 reviews due](docs/screenshots/home.png) | ![Lite pipeline trace panel](docs/screenshots/trace.png) |
 | **Retrieved context: which retriever found each passage** | **Google sign-in** |
 | ![Retrieved context with BM25, cosine and RRF scores](docs/screenshots/retrieval.png) | ![Sign-in](docs/screenshots/signin.png) |
 
-<sub>Screenshots use a demo account and scripted Gemini replies. Retrieval, the planner, grading flow, citation check, progress and trace all ran for real, against the indexed Ruby textbook. There was no API key, so query embeddings were approximated offline; the cosine scores and "found by" mix in the retrieval panel are therefore illustrative.</sub>
+<sub>Screenshots use a demo account and scripted Gemini replies; in the agentic trace, the model's tool requests are scripted too. The tool loop, both tools, retrieval, the planner, the citation check, progress and the trace all ran for real, against the indexed Ruby textbook. There was no API key, so query embeddings were approximated offline; the cosine scores and "found by" mix in the retrieval panel are therefore illustrative.</sub>
 
 **Contents:** [Results](#results-at-a-glance) · [What a student sees](#what-a-student-sees) · [Agent capabilities](#agent-capabilities) · [One turn, step by step](#one-turn-step-by-step) · [Two architectures](#two-architectures-compared) · [Problems found and fixed](#problems-found-by-evaluation-and-fixed) · [Design decisions](#design-decisions) · [Evaluation](#evaluation) · [Getting started](#getting-started) · [Testing](#testing)
 
@@ -46,7 +52,7 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 182, all offline, at 92% coverage with an 88% gate.
+- **Tests:** 182, all offline, at 92% coverage with an 88% gate. CI runs them with ruff linting on Python 3.10 and the latest release.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -81,7 +87,7 @@ Light, dark and system themes are supported. You can start a new chat, or reset 
 
 ## One turn, step by step
 
-Here's what the [trace panel](docs/screenshots/trace.png) shows for one graded answer, using step names from the real trace. The question and answer are an illustrative example from the Ruby textbook used in the evaluation.
+Here's what the trace panel shows for one graded answer ([lite screenshot](docs/screenshots/trace.png), [agentic screenshot](docs/screenshots/agent_trace.png)), using step names from the real trace. The question and answer are an illustrative example from the Ruby textbook used in the evaluation.
 
 > **Tutor:** With `hash1.merge(hash2)`, which value wins for a key that's in both?
 >
@@ -104,7 +110,7 @@ Here's what the [trace panel](docs/screenshots/trace.png) shows for one graded a
 | # | Step | What happens |
 |---|---|---|
 | 1 | Gemini → `call search_textbook()` | The model decides to look the concept up first |
-| 2 | `search_textbook()`: `query='Hash#merge duplicate keys'` | Returns passages tagged `[Page N]`. If they probably don't answer the query, the result starts with `LOW CONFIDENCE`, which prompts a re-query |
+| 2 | `search_textbook()`: `query='Hash merge which value wins for duplicate keys'` | Returns passages tagged `[Page N]`. If they probably don't answer the query, the result starts with `LOW CONFIDENCE`, which prompts a re-query |
 | 3 | Gemini → `call log_attempt()` | It grades the answer against the passages |
 | 4 | `log_attempt()`: `concept='hash merge', passed=False` | It writes progress and returns `Logged 'hash merge' as NEEDS REVIEW. Next review: due today.` |
 | 5 | Gemini → final reply | Feedback citing p. 85, then one new question |
@@ -294,7 +300,8 @@ study_tutor/
 └── config.py                models, chunking, file locations
 evaluation/                  agent evaluation (agent_eval.py) and retrieval benchmark (run_eval.py), with datasets and results
 tests/                       pytest suite (offline, no API calls)
-pyproject.toml               package metadata, dependencies, pytest and coverage settings
+pyproject.toml               package metadata, dependencies, ruff, pytest and coverage settings
+.github/workflows/ci.yml     lint + tests + coverage gate on Python 3.10 and latest
 ```
 
 Layers, from the bottom up:
@@ -340,11 +347,12 @@ The apps also run without installing the package (`pip install -r requirements.t
 
 ```bash
 pip install -e ".[dev]"
+ruff check . && ruff format --check .    # lint and formatting
 pytest                                   # 182 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 
-Every test runs offline: Gemini is replaced by fakes, and all data files go to a per-test temp folder.
+Every test runs offline: Gemini is replaced by fakes, and all data files go to a per-test temp folder. GitHub Actions (`.github/workflows/ci.yml`) runs lint, the tests and the coverage gate on every push and pull request; no API key or secrets are needed.
 
 - **Both apps, end to end** (`tests/test_apps.py`, Streamlit's headless `AppTest`):
   - the sign-in gates: missing API key, setup guide, login screen, claiming earlier progress;
@@ -385,3 +393,7 @@ Not covered, by design (see `[tool.coverage]` in `pyproject.toml`):
 Python · Google Gemini (`google-genai`: function calling, structured output, embeddings) · Streamlit · NumPy · pypdf · Pydantic · Authlib (OIDC) · pytest + coverage
 
 **Concepts shown:** AI agents and tool use · retrieval-augmented generation · hybrid search (BM25 + dense + RRF) · structured LLM output · grounding and hallucination checks · agent observability and tracing · LLM evaluation (synthetic labelled cases, error analysis) · spaced repetition (SM-2) · resilient API clients (rate limiting, fallback, quota handling) · OAuth 2.0 / OIDC
+
+## License
+
+MIT — see [LICENSE](LICENSE).

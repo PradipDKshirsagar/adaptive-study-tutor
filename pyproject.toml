@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,9 @@ version = "1.0.0"
 description = "A grounded, self-evaluating AI tutoring agent over a PDF textbook: hybrid RAG, Gemini function calling, SM-2 spaced repetition."
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Pradip Kshirsagar" }]
 # Keep in sync with requirements.txt, which hosted Streamlit deployments read.
 dependencies = [
     "google-genai>=1.20",
@@ -19,13 +22,29 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "coverage>=7.6"]
+dev = ["pytest>=8", "coverage>=7.6", "ruff>=0.8"]
 
 [project.scripts]
 study-tutor = "study_tutor.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["study_tutor*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, bugbear, pyupgrade
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# one long CSS string; wrapping selectors would only make it harder to read
+"study_tutor/ui/theme.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["study_tutor", "evaluation", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,17 +1,15 @@
 """Spaced repetition (SM-2) replayed from the attempt history."""
 
-import os
 import time
 from datetime import date
 
 import pytest
 
-from study_tutor.agent import lite_tutor
+from study_tutor.agent import lite_tutor, tutor
 from study_tutor.learning import progress_store as ps
 from study_tutor.learning import scheduler
-from study_tutor.agent import tutor
-from study_tutor.retrieval.hybrid import HybridIndex
 from study_tutor.learning.scheduler import Card, review
+from study_tutor.retrieval.hybrid import HybridIndex
 from tests.conftest import CHUNKS
 
 D = date(2026, 3, 1)
@@ -26,6 +24,7 @@ def prog(history, weak=(), mastered=()):
 
 
 # ---------- SM-2 ----------
+
 
 def test_correct_answers_grow_the_interval():
     c = Card("mitosis")
@@ -71,11 +70,14 @@ def test_utc_timestamps_are_scheduled_on_the_local_calendar_day(monkeypatch):
 
 # ---------- queue, upcoming, plan ----------
 
+
 def test_queue_orders_most_overdue_first_and_skips_future_reviews():
-    history = [h("a", True, date(2026, 2, 20)),  # due Feb 21 -> overdue 8 days
-               h("b", False, date(2026, 3, 1)),  # due today
-               h("c", True, date(2026, 2, 27)),  # due Feb 28 -> overdue 1 day
-               h("d", True, date(2026, 3, 1))]   # due tomorrow
+    history = [
+        h("a", True, date(2026, 2, 20)),  # due Feb 21 -> overdue 8 days
+        h("b", False, date(2026, 3, 1)),  # due today
+        h("c", True, date(2026, 2, 27)),  # due Feb 28 -> overdue 1 day
+        h("d", True, date(2026, 3, 1)),
+    ]  # due tomorrow
     q = scheduler.queue(prog(history), today=D)
     assert [x["concept"] for x in q] == ["a", "c", "b"]
     assert [x["label"] for x in q] == ["overdue 8 days", "overdue 1 day", "due today"]
@@ -90,8 +92,14 @@ def test_queue_tie_breaks_by_ease_then_least_recently_practised():
 
 def test_weak_concepts_without_history_are_due_today():
     assert scheduler.queue(prog([], weak=["osmosis"]), today=D)[0] == {
-        "concept": "osmosis", "label": "due today", "overdue_days": 0,
-        "interval": 0, "ease": 2.5, "reps": 0, "lapses": 0}
+        "concept": "osmosis",
+        "label": "due today",
+        "overdue_days": 0,
+        "interval": 0,
+        "ease": 2.5,
+        "reps": 0,
+        "lapses": 0,
+    }
 
 
 def test_upcoming_counts_the_next_seven_days():
@@ -118,6 +126,7 @@ def test_record_attempt_reports_the_next_review():
 
 
 # ---------- tutors ----------
+
 
 def test_lite_focus_is_the_most_overdue_concept():
     history = [h("meiosis", True, date(2026, 1, 1)), h("mitosis", False, date.today())]
