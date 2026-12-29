@@ -1,0 +1,367 @@
+{
+ "source": "RubyNotesForProfessionals.pdf",
+ "index_fingerprint": "4234e3503f2924f3fc6b9c4a57582af92a5e5151281c718bc059cf51114342ea",
+ "created": "2026-12-29",
+ "items": [
+  {
+   "chunk": 2,
+   "page": 2,
+   "question": "Where can I find how to do type conversions like casting to a float?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 4,
+   "page": 2,
+   "question": "Which chapter covers different types of variable scope and visibility?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 6,
+   "page": 2,
+   "question": "How do I define special constants like file names in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 12,
+   "page": 3,
+   "question": "Is there a way to clear out all nil values from an array?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 23,
+   "page": 4,
+   "question": "How do conditional statements and loops work in this language?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 36,
+   "page": 5,
+   "question": "Where is object inheritance and subclassing explained?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 39,
+   "page": 6,
+   "question": "How do I write text strings to an external file?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 43,
+   "page": 6,
+   "question": "What section covers terminating and killing active threads?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 47,
+   "page": 7,
+   "question": "How can I safely modify existing classes using monkey patching?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 61,
+   "page": 8,
+   "question": "When should I explicitly use the self keyword?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 63,
+   "page": 8,
+   "question": "What sections and chapters cover exception handling and dynamic refinements?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 95,
+   "page": 23,
+   "question": "How do local variables behave regarding their scope in methods or blocks?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 98,
+   "page": 24,
+   "question": "What happens when you reference a global variable that has not been defined yet?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 99,
+   "page": 25,
+   "question": "How are instance variables defined in Ruby and what scope do they have?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 114,
+   "page": 34,
+   "question": "Can you use negative numbers to index elements in an array?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 117,
+   "page": 36,
+   "question": "How does Ruby handle array decomposition and the to_ary method?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 139,
+   "page": 47,
+   "question": "How do you modify a string in place using methods like upcase or downcase?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 148,
+   "page": 52,
+   "question": "What is the difference between sub and gsub when replacing patterns in a string?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 153,
+   "page": 55,
+   "question": "How can I convert a time object into a string or into epoch time?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 159,
+   "page": 59,
+   "question": "What are the different ways to create a Symbol object in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 170,
+   "page": 65,
+   "question": "How do while and until loops work in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 171,
+   "page": 66,
+   "question": "How does the flip-flop operator work in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 173,
+   "page": 67,
+   "question": "How does the unless statement differ from an if statement in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 174,
+   "page": 67,
+   "question": "Are throw and catch used for exception handling in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 180,
+   "page": 70,
+   "question": "What value does a begin block return in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 184,
+   "page": 72,
+   "question": "How do you define a method in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 186,
+   "page": 73,
+   "question": "How can I check if a block was passed to a method in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 204,
+   "page": 82,
+   "question": "How can I iterate over just the keys or just the values of a Hash in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 210,
+   "page": 84,
+   "question": "How can I retrieve all the keys or all the values from a hash in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 212,
+   "page": 85,
+   "question": "How do you find the intersection of two hashes in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 221,
+   "page": 89,
+   "question": "How do you pass an object as a method's block in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 225,
+   "page": 91,
+   "question": "How can using the yield keyword with a configuration object make code more readable?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 257,
+   "page": 107,
+   "question": "What are the three types of methods that classes have in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 261,
+   "page": 109,
+   "question": "How do you create a method for attributes like breed using symbols in a Ruby class?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 263,
+   "page": 110,
+   "question": "How can you create a class dynamically in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 267,
+   "page": 113,
+   "question": "What does inheritance allow a subclass to do in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 275,
+   "page": 119,
+   "question": "How can you use method_missing to dynamically handle method calls in a class?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 279,
+   "page": 121,
+   "question": "What does it mean for regular expression quantifiers to be greedy by default?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 282,
+   "page": 123,
+   "question": "What are the different ways you can define a regular expression in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 285,
+   "page": 125,
+   "question": "What does the 'w+' flag mean when performing file and I/O operations in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 296,
+   "page": 131,
+   "question": "How do private and protected methods differ regarding explicit receivers in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 297,
+   "page": 132,
+   "question": "What is the benefit of using the decorator pattern instead of creating subclasses?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 304,
+   "page": 135,
+   "question": "How does the proxy pattern restrict access to reservations?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 363,
+   "page": 167,
+   "question": "Do subclasses inherit singleton classes in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 372,
+   "page": 173,
+   "question": "Can Ruby queues grow infinitely and does the push method ever block?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 374,
+   "page": 174,
+   "question": "How can you combine multiple queues into a single queue using threads?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 399,
+   "page": 190,
+   "question": "What happens if you pass an unknown keyword argument to a method in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 401,
+   "page": 191,
+   "question": "How were optional arguments handled in Ruby versions prior to 2.0?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 417,
+   "page": 199,
+   "question": "Can classes and modules introspect instance variables the same way other objects do?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 424,
+   "page": 204,
+   "question": "How do you handle errors like division by zero using begin and rescue blocks in Ruby?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 429,
+   "page": 206,
+   "question": "How do I rerun a begin clause in a rescue block after fixing the issue?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 437,
+   "page": 210,
+   "question": "What IRB option should I use to suppress reading the .irbrc file?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 439,
+   "page": 210,
+   "question": "What command do I type in the shell to launch the Interactive Ruby Shell?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 443,
+   "page": 214,
+   "question": "What architectural design concept does the Hanami framework follow?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 444,
+   "page": 214,
+   "question": "What command do I run in the terminal to create a new Hanami project with RSpec?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 449,
+   "page": 217,
+   "question": "What Ruby library can I use to parse command line options from ARGV?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 460,
+   "page": 223,
+   "question": "Which C macros are used for wrapping and unwrapping C structs as Ruby objects?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 465,
+   "page": 226,
+   "question": "How do I set a breakpoint in my Ruby code using Pry and Byebug?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 468,
+   "page": 228,
+   "question": "What command should I run in the terminal to list all my installed Ruby gems?",
+   "generator": "gemini-3.5-flash-lite"
+  },
+  {
+   "chunk": 469,
+   "page": 229,
+   "question": "How do I uninstall a specific Ruby gem using the command line tool?",
+   "generator": "gemini-3.5-flash-lite"
+  }
+ ]
+}

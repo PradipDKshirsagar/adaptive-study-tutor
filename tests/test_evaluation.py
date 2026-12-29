@@ -52,3 +52,30 @@ def test_dataset_generation_batches_and_validates_ids(fake_client, monkeypatch):
     assert len(fake_client.models.gen_calls) == 2               # 4 chunks / batch of 2
     assert sorted(it["chunk"] for it in items) == [0, 1, 2, 3]
     assert all(it["page"] == CHUNKS[it["chunk"]]["page"] for it in items)
+
+
+def _index_with_contents_page():
+    chunks = [{"page": 2, "text": "Contents\nArrays ........ 10\nHashes ........ 22"}] + CHUNKS
+    return hybrid.HybridIndex(chunks=chunks, source="bio.pdf", embeddings=np.stack([unit(i) for i in range(5)]))
+
+
+def test_contents_pages_are_never_sampled(monkeypatch):
+    monkeypatch.setattr(run_eval, "MIN_CHUNK_CHARS", 10)
+    idx = _index_with_contents_page()
+    assert idx.skip[0] and 0 not in run_eval.sample_chunks(idx, n=10)
+
+
+def test_cached_questions_from_contents_pages_are_dropped_with_their_vectors():
+    idx = _index_with_contents_page()
+    items = [{"chunk": 0, "page": 2, "question": "toc"}, {"chunk": 1, "page": 10, "question": "mitosis"}]
+    vecs = np.stack([unit(0), unit(1)])
+    kept, kept_vecs, dropped = run_eval.drop_unreachable(idx, items, vecs)
+    assert dropped == 1 and [it["chunk"] for it in kept] == [1] and np.array_equal(kept_vecs, vecs[1:])
+    assert run_eval.drop_unreachable(idx, kept, kept_vecs)[2] == 0
+
+
+def test_complementarity_counts_what_each_retriever_finds_alone():
+    comp = run_eval.complementarity(_index(), ITEMS, VECS, k=1)
+    assert comp == {"both": 1, "only_bm25": 0, "only_dense": 1, "neither": 0}
+    md = run_eval.to_markdown(run_eval.evaluate(_index(), ITEMS, VECS), _index(), ITEMS, comp, dropped=3)
+    assert "only vectors 1" in md and "3 cached questions were left out" in md

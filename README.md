@@ -13,7 +13,7 @@ It's built as a small but complete AI agent system:
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46+-FF4B4B?logo=streamlit&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-175_passing-2EA44F?logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-178_passing-2EA44F?logo=pytest&logoColor=white)
 ![Coverage](https://img.shields.io/badge/coverage-92%25-2EA44F)
 
 ![Tutor conversation with page citations and retrieval details](docs/screenshots/chat.png)
@@ -37,8 +37,10 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 | Logged each attempt exactly once | – | **100%** |
 | Median latency per turn | 4.9 s | 13.7 s |
 
+Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
+
 The engineering:
-- **Tests:** 175, all offline, at 92% coverage with an 88% gate.
+- **Tests:** 178, all offline, at 92% coverage with an 88% gate.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -135,7 +137,7 @@ Each of these was found by running the system or its evaluation, traced to a roo
 
 | Decision | Why |
 |---|---|
-| **Hybrid BM25 + vectors with RRF** | BM25 is exact on code identifiers and jargon (`Hash.new`, `popen3`); embeddings catch paraphrases ("energy from sunlight" → photosynthesis). RRF fuses rankings without calibrating two incompatible score scales. |
+| **Hybrid BM25 + vectors with RRF** | BM25 is exact on code identifiers and jargon (`Hash.new`, `popen3`) and needs no API; embeddings catch paraphrases ("energy from sunlight" → photosynthesis). RRF fuses rankings without calibrating two incompatible score scales. *Measured:* on paraphrased student questions, dense alone beats equal-weight fusion (98% vs 96% Hit@5, MRR 0.82 vs 0.76), because BM25 found only 1 source passage that dense missed. Hybrid stays the default because the BM25 half is what keeps retrieval working with no vectors or a busy embedding API ([evaluation](#retrieval-evaluation)). |
 | **One LLM call per turn (lite)** | The agentic loop needs 3–5 calls per turn, and each one can hit a 429/503. Retrieving in code and asking for structured JSON cut that to one call, which made the app far more reliable on the free tier. A second, small call is added only when retrieval looks weak (see corrective retrieval below). |
 | **Local-first retrieval** | BM25 indexes instantly with zero API calls. Vectors are an optional upgrade, and if the embedding API is busy at query time, retrieval silently falls back to BM25 instead of failing. |
 | **Rate pacing + `retryDelay` + checkpoints** | The free tier counts every text in a batch as one request (100/min). A sliding-window limiter keeps under it, 429s wait exactly as long as the server asks, and indexing resumes from the last saved batch. |
@@ -193,7 +195,21 @@ What the misgraded cases showed:
 
 ### Retrieval evaluation
 
-`python -m evaluation.run_eval` samples chunks from the indexed book, has Gemini write one student-style question per chunk (cached, about 6 API calls), and measures where BM25, dense and hybrid retrieval rank the source chunk (Hit@1/3/5, MRR@10, page Hit@3). The results go to `evaluation/results.md`. The agent evaluation above found the source passage in every misgraded case, so retrieval wasn't what limited grading on that set.
+`python -m evaluation.run_eval` samples chunks from the indexed book and has Gemini write one student-style question per chunk (cached, about 6 API calls). It then measures where each retriever ranks the source chunk. Full report: `evaluation/results.md`.
+
+**Results** (RubyNotesForProfessionals.pdf, 481 chunks, 49 questions):
+
+| Retriever | Hit@1 | Hit@3 | Hit@5 | MRR@10 | Page Hit@3 |
+|---|---|---|---|---|---|
+| BM25 (sparse) | 55.1% | 75.5% | 85.7% | 0.674 | 79.6% |
+| Vectors (dense) | **71.4%** | **89.8%** | **98.0%** | **0.818** | **91.8%** |
+| Hybrid (RRF, k = 60) | 61.2% | 85.7% | 95.9% | 0.763 | 85.7% |
+
+- **Dense retrieval wins on this set, and hybrid comes second.** In the top 5, both retrievers found the source passage for 41 questions, only vectors for 7, only BM25 for 1, and neither for none. With equal weights, BM25's vote pushes some good dense results down more often than it rescues a miss.
+- **Why hybrid is still the default:** BM25 needs no API calls, so retrieval works before any vectors exist and while the embedding API is rate-limited. It also handles exact code identifiers, which these questions avoid because they were written in the student's own words.
+- **A bug the evaluation caught:** the first run reported Hit@5 of 80% (dense) and 78% (hybrid). 11 of its 60 questions had been generated from table-of-contents pages, which retrieval now skips, so they could never be found. The benchmark no longer samples those pages, and cached questions from them are left out.
+- **How retrieval affects grading:** in the agent evaluation, the source passage was retrieved in every misgraded case, so grading errors weren't caused by retrieval.
+
 
 ## Project structure
 
@@ -241,7 +257,7 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 175 tests, offline, ~3 s
+pytest                                   # 178 tests, offline, ~3 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 
@@ -277,6 +293,7 @@ Not covered, by design (see `.coveragerc`):
 - Possible next steps:
   - misconception memory (recurring mistakes per concept);
   - tuning the confidence thresholds per book with the evaluation harness;
+  - weighted fusion (favouring dense when vectors exist), tuned on a separate question set that includes identifier-style queries rather than on the 49 questions above;
   - hand-labelled cases from real student answers to complement the synthetic agent-eval set.
 
 ## Tech stack
