@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from google.genai import errors
 
+import hybrid
 import progress_store
 import rag
 
@@ -41,6 +42,7 @@ def isolated_files(tmp_path, monkeypatch):
     monkeypatch.setattr(rag, "CHUNKS_FILE", tmp_path / "chunks.json")
     monkeypatch.setattr(rag, "EMBEDDINGS_FILE", tmp_path / "emb.npy")
     monkeypatch.setattr(rag, "CHECKPOINT_FILE", tmp_path / "ckpt.npz")
+    monkeypatch.setattr(hybrid, "LITE_CHUNKS_FILE", tmp_path / "lite_chunks.json")
     monkeypatch.setattr(rag, "_LIMITER", rag.RateLimiter(10_000))
     return tmp_path
 
@@ -74,3 +76,25 @@ class FakeModels:
 @pytest.fixture
 def fake_client():
     return SimpleNamespace(models=FakeModels({"mitosis": 0, "sunlight": 1, "photosynthesis": 1, "gamete": 2, "atp": 3}))
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    """Tiny valid PDF with one line of Helvetica text per page ("" = blank page). No parentheses in text."""
+    n = len(pages)
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>",
+            f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(n))}] /Count {n} >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i, text in enumerate(pages):
+        stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET" if text else ""
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                    f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>")
+        objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    out, offsets = b"%PDF-1.4\n", []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out

@@ -26,6 +26,7 @@ Hybrid retrieval-augmented generation (BM25 + Gemini embeddings fused with Recip
   - `app.py`: an **agent** using Gemini function calling (`search_textbook`, `log_attempt`).
   - `app_lite.py`: an explicit **retrieve → augment → generate** pipeline that makes **one LLM call per turn**, with Pydantic-validated structured output.
 - **Resilient to a busy API.** Client-side rate pacing, honouring the server's `retryDelay`, resumable checkpointed indexing, multi-model fallback, and graceful degradation to BM25-only retrieval.
+- **Agent trace (observability).** Every reply has a step-by-step trace on a shared timeline: each Gemini round-trip and what it decided, each tool call with its arguments and result, retrievals with the pages they returned, model fallbacks, latency per step and token usage.
 - **Google OAuth 2.0 / OpenID Connect** sign-in, with progress isolated per user and per book.
 - **Measured, not guessed.** A retrieval evaluation harness compares BM25, dense, and hybrid retrieval (Hit@k, MRR), and a pytest suite covers the core logic.
 
@@ -78,6 +79,7 @@ sequenceDiagram
 | **Model fallback** | Each model has its own capacity and quota. On 404/429/5xx the request moves to the next model (`flash-lite → flash`) after short retries. |
 | **Page-scoped chunks** | Chunks never cross a page boundary, so citations are exact. |
 | **Structured output (Pydantic)** | Grading (`concept`, `passed`) is machine-readable, so progress logging doesn't depend on parsing free text or on the model remembering to call a tool. |
+| **Tracing by wrapping tools** | Gemini's automatic function calling runs the tools inside the SDK, so there is no hook per model call. Each tool is wrapped with `functools.wraps` (the SDK still builds the same declaration, which a test checks), and the gaps between tool calls are the model's own round-trips. |
 | **OIDC via `st.login`** | Real identity (Google), signed session cookie, account chooser on every sign-in; secrets stay in a git-ignored `secrets.toml`. |
 
 ## Evaluation
@@ -106,6 +108,7 @@ rag.py               PDF extraction, chunking, embeddings, rate limiter, checkpo
 lite_tutor.py        Retrieve → augment → generate turn with structured output
 tutor.py             Agent tools + system prompt for app.py
 gemini_client.py     Client with retries, model fallback, friendly errors
+agent_trace.py       Per-turn tracing: spans, wrapped tools, model-call gaps, token usage
 progress_store.py    Per-user / per-book progress (atomic JSON writes)
 ui/                  Design system (CSS) and reusable components
 evaluation/          Retrieval evaluation harness
@@ -135,14 +138,31 @@ python -m evaluation.run_eval  # retrieval benchmark
 
 ## Testing
 
-The 47 tests run offline in under a second, using fakes for the Gemini client. They cover:
-- chunk sizes, overlap, and word boundaries;
-- BM25 ranking, dense retrieval, and RRF fusion;
-- BM25 fallback when the embedding API fails;
-- per-user and per-book isolation, path-traversal safety, and progress migration;
-- rate limiting, `retryDelay` parsing, resumable indexing, and model fallback;
-- the one-call-per-turn guarantee;
-- UI helpers and the evaluation metrics.
+```bash
+pip install -r requirements-dev.txt
+pytest                                   # 104 tests, offline, ~3 s
+coverage run -m pytest && coverage report  # fails below 88% (currently 90%)
+```
+
+Every test runs offline: Gemini is replaced by fakes, and all data files go to a per-test temp folder.
+
+- **Both apps, end to end** (`tests/test_apps.py`, Streamlit's headless `AppTest`):
+  - the sign-in gates: missing API key, setup guide, login screen, claiming earlier progress;
+  - the home view and quick-starts;
+  - graded turns with the result banner, compact header, retrieval and trace panels;
+  - fallback badges, failures that keep the conversation clean, new chat and reset.
+- **Retrieval:** chunk sizes, overlap and word boundaries; BM25, dense and RRF fusion; BM25 fallback when embeddings fail.
+- **Indexing and storage:** PDF extraction from generated PDFs; the full index build; save and reload; stale or corrupt index files; vectors attaching only to matching chunks.
+- **Progress:** per-user and per-book isolation, path-traversal safety, migration of earlier progress.
+- **Resilience:** rate limiting, `retryDelay` parsing, resumable indexing, model fallback, user-facing error messages.
+- **Agent:** the one-call-per-turn guarantee; the trace (step order, tool arguments, fallbacks, token usage); unchanged tool declarations after wrapping.
+- **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection; evaluation metrics.
+
+Not covered, by design (see `.coveragerc`):
+- `tutor_agent.py`, the interactive terminal tutor;
+- `ui/theme.py`, which is pure CSS;
+- `evaluation/run_eval.py main()`, which needs a real API key;
+- the PDF upload button, which `AppTest` can't drive (the extraction and indexing it calls are tested directly).
 
 ## Limitations & roadmap
 
@@ -151,8 +171,7 @@ The 47 tests run offline in under a second, using fakes for the Gemini client. T
 - Possible next steps:
   - spaced-repetition scheduling (SM-2) and misconception memory;
   - corrective retrieval (query rewriting when retrieval confidence is low);
-  - a citation verifier;
-  - an agent trace panel with token usage.
+  - a citation verifier.
 
 ## Tech stack
 

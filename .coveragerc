@@ -1,0 +1,22 @@
+# Run:  coverage run -m pytest && coverage report
+[run]
+branch = True
+source = .
+omit =
+    .venv/*
+    tests/*
+    # Interactive terminal tutor (input() loop) - exercised by hand, not unit tests.
+    tutor_agent.py
+    # Pure CSS string; a test would only re-assert the string.
+    ui/theme.py
+
+[report]
+# The suite fails if coverage drops below this.
+fail_under = 88
+show_missing = True
+skip_covered = False
+sort = Cover
+exclude_also =
+    if __name__ == .__main__.:
+    # Needs a real Gemini key (dataset generation / query embedding); its metrics are unit-tested.
+    def main\(

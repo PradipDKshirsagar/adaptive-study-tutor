@@ -304,3 +304,82 @@ def retrieval_panel(hits: Sequence[dict], n_answer: int | None = None) -> None:
             chunk_cards(hits[:n_answer])
         with b:
             chunk_cards(hits[n_answer:])
+
+
+# ---------------- agent trace ----------------
+
+_TRACE_ICON = {"llm": "✨", "tool": "🛠️", "retrieve": "🔎", "augment": "🧩", "fallback": "↪", "event": "•"}
+_TRACE_KIND = {"llm": "model call", "tool": "tool call", "retrieve": "retrieval", "augment": "prompt",
+               "fallback": "fallback", "event": "event"}
+
+
+def _dur(ms: float) -> str:
+    if ms < 1:
+        return "<1 ms"
+    return f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
+
+
+def _trace_lines(step: dict) -> tuple[str, list[str]]:
+    """(title, detail lines as escaped HTML) for one step."""
+    d, kind, e = step["detail"], step["kind"], html.escape
+    pages = "".join(f'<span class="ast-cite">p. {int(p)}</span> ' for p in d.get("pages", []))
+    if kind == "llm":
+        model = d.get("model") or step["name"]
+        title = step["name"] if "model" in d else f"Gemini · {model}"
+        lines = [f'→ {e(d.get("decision", ""))}'] + ([f'model {e(model)}'] if "model" in d else [])
+    elif kind == "tool":
+        title = f'{step["name"]}()'
+        lines = [f'<code>{e(d.get("args", ""))}</code>', f'↳ {e(d.get("result", ""))}']
+        if pages:
+            lines.append(f"pages {pages}")
+    elif kind == "retrieve":
+        title = step["name"]
+        mode = "hybrid BM25 + vectors" if d.get("mode") == "hybrid" else "BM25 keyword"
+        lines = [f'“{e(d.get("query", ""))}”', f'{mode} · {pages or "no passages"}']
+    elif kind == "augment":
+        title = step["name"]
+        lines = [f'{d.get("passages", 0)} passages · {d.get("chars", 0):,} characters']
+    elif kind == "fallback":
+        title = f"Fallback · {step['name']}"
+        lines = [f'{e(d.get("failed", ""))} returned {e(d.get("error", "error"))}, retrying on {e(d.get("to", ""))}']
+    else:
+        title, lines = step["name"], []
+    if d.get("error") and kind != "fallback":  # fallback rows already say what failed
+        lines.append(f'<span class="ast-trace-err">error: {e(d["error"])}</span>')
+    return title, lines
+
+
+def trace_panel(trace: dict | None) -> None:
+    """Step-by-step view of one turn: each model round-trip, tool call, retrieval and fallback
+    on a shared timeline, so you can see what the agent decided and where the time went."""
+    if not trace or not trace.get("steps"):
+        return
+    total = max(trace["total_ms"], 1.0)
+    c, u = trace["counts"], trace.get("usage") or {}
+    label = f'🧭 Agent trace · {c["llm"]} model call{"s" * (c["llm"] != 1)}'
+    if c["tool"]:
+        label += f' · {c["tool"]} tool call{"s" * (c["tool"] != 1)}'
+    label += f" · {_dur(total)}"
+    with st.expander(label):
+        chips = [f'<span>⏱ {_dur(total)} total</span>', f'<span>✨ {c["llm"]} model</span>',
+                 f'<span>🛠️ {c["tool"]} tools</span>']
+        if c["fallback"]:
+            chips.append(f'<span>↪ {c["fallback"]} fallback</span>')
+        if u.get("total"):
+            chips.append(f'<span title="Reported for the final model call">🔢 {u.get("prompt", 0):,} in · '
+                         f'{u.get("output", 0):,} out tokens</span>')
+        rows = []
+        for i, s in enumerate(trace["steps"], 1):
+            title, lines = _trace_lines(s)
+            left = 100 * s["start_ms"] / total
+            width = max(0.8, 100 * s["ms"] / total)
+            rows.append(
+                f'<div class="ast-trace-row {s["kind"]}{"" if s["ok"] else " bad"}">'
+                f'<div class="ast-trace-n">{i}</div><div class="ast-trace-ico" aria-hidden="true">{_TRACE_ICON.get(s["kind"], "•")}</div>'
+                f'<div class="ast-trace-main"><div class="ast-trace-title">{html.escape(title)}'
+                f'<span class="ast-trace-kind">{_TRACE_KIND.get(s["kind"], s["kind"])}</span></div>'
+                + "".join(f'<div class="ast-trace-line">{ln}</div>' for ln in lines)
+                + f'</div><div class="ast-trace-time"><div class="ast-wf"><span style="left:{min(left, 99.2):.1f}%;'
+                f'width:{min(width, 100 - min(left, 99.2)):.1f}%"></span></div><span>{_dur(s["ms"])}</span></div></div>'
+            )
+        _html(f'<div class="ast-mini ast-trace-sum">{"".join(chips)}</div><div class="ast-trace">{"".join(rows)}</div>')

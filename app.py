@@ -16,6 +16,7 @@ import rag
 from config import CHAT_MODEL
 from gemini_client import friendly_error, make_client
 from progress_store import load_progress, reset_progress
+from agent_trace import Tracer
 from tutor import make_tools, run_turn
 from ui import components as ui
 from auth import require_user, user_card
@@ -140,13 +141,14 @@ def render_chat(client: genai.Client) -> None:
             if (m.get("meta") or {}).get("logged"):
                 ui.result_banner(m["meta"]["passed"], m["meta"]["logged"])
             ui.tutor_reply(m["content"], key=str(i))
-            if m.get("meta"):
-                meta = m["meta"]
+            meta = m.get("meta") or {}
+            if "model" in meta:
                 ui.meta_badges([
                     ("gray", f"⚡ {meta['model']}"),
                     ("orange", f"↪ fallback from {CHAT_MODEL}") if meta["model"] != CHAT_MODEL else ("gray", ""),
                     ("gray", f"⏱ {meta['latency']:.1f}s"),
                 ])
+            ui.trace_panel(meta.get("trace"))
 
     prompt = st.chat_input("Answer the question or ask the tutor…", disabled=ss.index is None) or quick
     if not prompt:
@@ -161,12 +163,16 @@ def render_chat(client: genai.Client) -> None:
             t0 = time.perf_counter()
             book = ss.index.source if ss.index else None
             seen = len(load_progress(book, user=ss.user)["history"])
+            tracer = Tracer()
             try:
-                tools = make_tools(client, lambda: st.session_state.index, user=ss.user)
-                reply, ss.history, model = run_turn(client, ss.history, prompt, tools, book, user=ss.user)
-                meta = {"model": model, "latency": time.perf_counter() - t0, **last_logged(book, seen)}
+                tools = make_tools(client, lambda: st.session_state.index, user=ss.user, tracer=tracer)
+                reply, ss.history, model = run_turn(client, ss.history, prompt, tools, book,
+                                                    user=ss.user, tracer=tracer)
+                meta = {"model": model, "latency": time.perf_counter() - t0, **last_logged(book, seen),
+                        "trace": tracer.to_dict()}
             except Exception as e:  # history is untouched on failure, so resending is safe
                 reply = f"⚠️ {friendly_error(e)}"
+                meta = {"trace": tracer.to_dict()}  # keep the trace: it shows where the turn failed
         st.markdown(reply)
 
     ss.messages.append({"role": "assistant", "content": reply, "meta": meta})

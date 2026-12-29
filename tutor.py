@@ -11,6 +11,7 @@ import rag
 from config import CHAT_MODEL, MAX_TOOL_CALLS_PER_TURN
 from gemini_client import send_with_fallback
 from progress_store import load_progress, record_attempt
+from agent_trace import Tracer, usage
 
 
 def build_system_prompt(progress: dict, source: str | None) -> str:
@@ -35,8 +36,11 @@ RULES
 
 
 def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex | None],
-               user: str | None = None) -> list[Callable]:
-    """Plain Python functions; the SDK derives declarations from signatures + docstrings."""
+               user: str | None = None, tracer: Tracer | None = None) -> list[Callable]:
+    """Plain Python functions; the SDK derives declarations from signatures + docstrings.
+
+    With a tracer, each tool is wrapped (same name/signature/docstring) to record its calls.
+    """
 
     def search_textbook(query: str, top_k: int = 4) -> str:
         """Searches the indexed textbook for passages relevant to a query.
@@ -70,16 +74,18 @@ def make_tools(client: genai.Client, get_index: Callable[[], rag.TextbookIndex |
         index = get_index()
         return record_attempt(concept, passed, book=index.source if index else None, user=user)
 
-    return [search_textbook, log_attempt]
+    tools = [search_textbook, log_attempt]
+    return [tracer.wrap_tool(t) for t in tools] if tracer else tools
 
 
 def run_turn(client: genai.Client, history: list[types.Content], user_message: str,
              tools: list[Callable], source: str | None,
-             user: str | None = None) -> tuple[str, list[types.Content], str]:
+             user: str | None = None, tracer: Tracer | None = None) -> tuple[str, list[types.Content], str]:
     """Sends one user message; returns (reply_text, updated_history, model_used).
 
     The system prompt is rebuilt every turn so freshly logged weak/mastered
-    concepts are reflected immediately.
+    concepts are reflected immediately. Pass the same `tracer` given to make_tools() to
+    get a step-by-step trace (model round-trips, tool calls, fallbacks, token usage).
     """
     config = types.GenerateContentConfig(
         system_instruction=build_system_prompt(load_progress(source, user=user), source),
@@ -89,7 +95,18 @@ def run_turn(client: genai.Client, history: list[types.Content], user_message: s
             maximum_remote_calls=MAX_TOOL_CALLS_PER_TURN
         ),
     )
-    response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message)
+    if tracer is None:
+        response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message)
+    else:
+        start = tracer.now_ms()
+        try:
+            response, new_history, model = send_with_fallback(client, CHAT_MODEL, config, history, user_message,
+                                                              on_fallback=tracer.on_fallback)
+        except Exception:
+            tracer.fill_llm_gaps(start, tracer.now_ms(), CHAT_MODEL, ok=False)
+            raise
+        tracer.fill_llm_gaps(start, tracer.now_ms(), model)
+        tracer.usage = usage(response)
     text = (response.text or "").strip()
     if not text:
         text = "_(The tutor didn't return a text reply — try rephrasing or send another message.)_"

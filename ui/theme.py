@@ -239,6 +239,30 @@ hr { margin: 0.9rem 0 !important; opacity: 0.6; }
   background: var(--ast-glass-strong); border: 1px solid var(--ast-line); white-space: nowrap; }
 .ast-home-lead { font-size: 0.9rem; opacity: 0.75; margin: -0.3rem 0 0.7rem; }
 
+/* ---------- agent trace ---------- */
+.ast-trace-sum { margin-bottom: 0.7rem; }
+.ast-trace { display: flex; flex-direction: column; gap: 0.4rem; }
+.ast-trace-row { display: grid; grid-template-columns: 1.3rem 1.8rem minmax(0, 1fr) 170px; gap: 0.5rem; align-items: start;
+  padding: 0.55rem 0.7rem; border-radius: 12px; border: 1px solid var(--ast-line); background: rgba(140,140,170,0.05);
+  border-left: 3px solid var(--ast-line); }
+.ast-trace-row.llm { border-left-color: #8B5CF6; } .ast-trace-row.tool { border-left-color: #10B981; }
+.ast-trace-row.retrieve { border-left-color: #3B82F6; } .ast-trace-row.augment { border-left-color: #F59E0B; }
+.ast-trace-row.fallback, .ast-trace-row.bad { border-left-color: #F43F5E; background: rgba(244,63,94,0.06); }
+.ast-trace-n { font-size: 0.7rem; font-weight: 800; opacity: 0.6; padding-top: 0.15rem; text-align: right; }
+.ast-trace-ico { font-size: 1rem; line-height: 1.3; }
+.ast-trace-title { font-weight: 750; font-size: 0.85rem; word-break: break-word; }
+.ast-trace-kind { margin-left: 0.45rem; font-size: 0.64rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase;
+  opacity: 0.7; }
+.ast-trace-line { font-size: 0.78rem; opacity: 0.85; line-height: 1.45; word-break: break-word; margin-top: 0.1rem; }
+.ast-trace-line code { font-size: 0.74rem; white-space: pre-wrap; }
+.ast-trace-err { color: inherit; font-weight: 700; }
+.ast-trace-time { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-end; font-size: 0.72rem;
+  font-variant-numeric: tabular-nums; padding-top: 0.2rem; }
+.ast-wf { position: relative; width: 100%; height: 6px; border-radius: 99px; background: rgba(140,140,170,0.16); }
+.ast-wf > span { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--ast-grad); }
+@media (max-width: 640px) { .ast-trace-row { grid-template-columns: 1.1rem 1.5rem minmax(0, 1fr); }
+  .ast-trace-time { grid-column: 3; align-items: stretch; } }
+
 /* ---------- accessibility: honour reduced-motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;

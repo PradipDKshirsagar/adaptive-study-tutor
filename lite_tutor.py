@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from google import genai
 from google.genai import types
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from gemini_client import generate_with_fallback
 from hybrid import Hit, HybridIndex
+from agent_trace import Tracer, preview, usage
 
 LITE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 HISTORY_TURNS = 6  # recent messages sent for conversational context (keeps prompts small)
@@ -41,6 +42,7 @@ class TurnResult:
     latency_s: float
     focus: str
     n_answer_hits: int = 0  # hits[:n] support grading; hits[n:] seed the next question
+    trace: dict = field(default_factory=dict)  # Tracer.to_dict() for this turn
 
 
 def pick_focus(progress: dict, index: HybridIndex) -> str:
@@ -90,16 +92,25 @@ INSTRUCTIONS
 def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
              messages: list[dict], user_msg: str) -> TurnResult:
     t0 = time.perf_counter()
+    tracer = Tracer()
 
     # 1) RETRIEVE — query combines the tutor's last question with the student's reply for grading context
     last_q = next((m["content"] for m in reversed(messages) if m["role"] == "assistant"), "")
-    answer_hits, mode = index.search(client, f"{last_q[-400:]}\n{user_msg}", top_k=4)
+    query = f"{last_q[-400:]}\n{user_msg}"
+    with tracer.span("retrieve", "Retrieve · for your answer", query=preview(user_msg, 120)) as d:
+        answer_hits, mode = index.search(client, query, top_k=4)
+        d.update(mode=mode, pages=list(dict.fromkeys(h.chunk["page"] for h in answer_hits)))
     focus = pick_focus(progress, index)
     seen = {id(h.chunk) for h in answer_hits}
-    focus_hits = [h for h in index.search(client, focus, top_k=4)[0] if id(h.chunk) not in seen][:2]
+    with tracer.span("retrieve", "Retrieve · for the next question", query=preview(focus, 120)) as d:
+        focus_hits, fmode = index.search(client, focus, top_k=4)
+        focus_hits = [h for h in focus_hits if id(h.chunk) not in seen][:2]
+        d.update(mode=fmode, pages=list(dict.fromkeys(h.chunk["page"] for h in focus_hits)))
 
     # 2) AUGMENT
-    prompt = build_prompt(progress, index.source, messages, user_msg, answer_hits, focus_hits, focus)
+    with tracer.span("augment", "Build prompt") as d:
+        prompt = build_prompt(progress, index.source, messages, user_msg, answer_hits, focus_hits, focus)
+        d.update(chars=len(prompt), passages=len(answer_hits) + len(focus_hits))
 
     # 3) GENERATE — single call, structured output
     config = types.GenerateContentConfig(
@@ -107,12 +118,21 @@ def run_turn(client: genai.Client, index: HybridIndex, progress: dict,
         response_mime_type="application/json",
         response_schema=TutorReply,
     )
-    response, model = generate_with_fallback(client, LITE_MODELS, prompt, config)
+    start = tracer.now_ms()
+    try:
+        response, model = generate_with_fallback(client, LITE_MODELS, prompt, config, on_fallback=tracer.on_fallback)
+    except Exception:
+        tracer.fill_llm_gaps(start, tracer.now_ms(), LITE_MODELS[0], ok=False)
+        raise
     reply = response.parsed if isinstance(response.parsed, TutorReply) else _parse_fallback(response.text)
+    tracer.fill_llm_gaps(start, tracer.now_ms(), model)  # one step per model tried, failures included
+    tracer.usage = usage(response)
+    tracer.steps[-1].detail["decision"] = (f"graded “{reply.concept}”: {'correct' if reply.passed else 'incorrect'}"
+                                           if reply.graded_answer else "answered, no grade")
 
     return TurnResult(reply=reply, hits=answer_hits + focus_hits, retrieval_mode=mode,
                       model=model, latency_s=time.perf_counter() - t0, focus=focus,
-                      n_answer_hits=len(answer_hits))
+                      n_answer_hits=len(answer_hits), trace=tracer.to_dict())
 
 
 def _parse_fallback(text: str | None) -> TutorReply:

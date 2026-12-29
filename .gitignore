@@ -11,3 +11,5 @@ lite_chunks.json
 .pytest_cache/
 .claude/
 .agents/
+.coverage
+htmlcov/

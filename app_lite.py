@@ -141,6 +141,7 @@ def render_meta(meta: dict, key: str) -> None:
     ]
     ui.meta_badges(items)
     ui.retrieval_panel(meta["hits"], meta.get("n_answer"))
+    ui.trace_panel(meta.get("trace"))
 
 
 def chat(client: genai.Client) -> None:
@@ -188,7 +189,7 @@ def chat(client: genai.Client) -> None:
 
     meta = {
         "model": result.model, "mode": result.retrieval_mode, "latency": result.latency_s,
-        "logged": logged, "passed": r.passed, "n_answer": result.n_answer_hits,
+        "logged": logged, "passed": r.passed, "n_answer": result.n_answer_hits, "trace": result.trace,
         "hits": [{"page": h.chunk["page"], "text": h.chunk["text"], "rrf": h.rrf,
                   "bm25_rank": h.bm25_rank, "bm25_score": h.bm25_score,
                   "dense_rank": h.dense_rank, "cosine": h.cosine} for h in result.hits],

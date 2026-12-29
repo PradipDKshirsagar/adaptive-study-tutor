@@ -75,16 +75,20 @@ def generate_with_fallback(
     models: list[str],
     contents,
     config: types.GenerateContentConfig | None = None,
+    on_fallback: Callable[[str, str, errors.APIError], None] | None = None,
 ) -> tuple[types.GenerateContentResponse, str]:
     """Single stateless generate_content call, trying each model in order on overload/quota errors."""
     last_error: errors.APIError | None = None
-    for model in dict.fromkeys(models):
+    ordered = list(dict.fromkeys(models))
+    for i, model in enumerate(ordered):
         try:
             return client.models.generate_content(model=model, contents=contents, config=config), model
         except errors.APIError as e:
             if e.code not in FALLBACK_ON:
                 raise
             last_error = e
+            if on_fallback and i + 1 < len(ordered):
+                on_fallback(model, ordered[i + 1], e)
     if last_error is None:
         raise ValueError("No models given")
     raise last_error
