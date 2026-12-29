@@ -1,0 +1,94 @@
+.github/workflows/ci.yml
+  s_9bdb550c6a1cff::t_018718a1581735 1-35
+LICENSE
+  s_9bdb550c6a1cff::t_8e8b7c862311a6 1-21
+README.md
+  s_9bdb550c6a1cff::t_64e65b30f415a8 16-19,23-27,29,33,55,90,113,303-304,350,355,396-399
+app.py
+  s_9bdb550c6a1cff::t_b721e48f5a3cec 18-24,40,62-65,69-71,78-81,87-93,126-127,130-138,158,172-179,197-210
+app_lite.py
+  s_9bdb550c6a1cff::t_bf064e173eada6 15-16,18-19,44,54-56,72-81,83-88,120-125,136,142-147,150-151,153-161,176-178,191,217-224,236-242,244-255
+evaluation/agent_eval.py
+  s_9bdb550c6a1cff::t_6a35c3127cdec5 33,42-43,45,47,66,88-92,99-101,104,112-118,137-143,149,152-154,156-169,181-184,192-206,211,224-225,262-267,275-277,280-289,292-300,306-311,316-319,359-368,381-385,399-402,430-436
+evaluation/run_eval.py
+  s_9bdb550c6a1cff::t_68a305b1f51071 35-36,57,75,82-84,87,93-100,108-115,140-146,155-157,168,178-180,195-201,208-213,229-236,245-248,252-256,258-261,277,305-320
+pyproject.toml
+  s_9bdb550c6a1cff::t_b1c93eebb25b28 2,11-13,25,33-48
+study_tutor/agent/lite_tutor.py
+  s_9bdb550c6a1cff::t_973ac20e131f87 22,25,34-36,39-51,73,88-103,136,139-146,158-165,172-174,179-183,186-195,198-206,215-217,235-239,246-255,257-272,279-284
+study_tutor/agent/tracing.py
+  s_9bdb550c6a1cff::t_b7ceceb09cfb9c 16,19,48,84-91,110-113,119-128,131-133,136-145
+study_tutor/agent/tutor.py
+  s_9bdb550c6a1cff::t_16a0eeaa374a5b 5,10,12,14-15,44,47-53,83-86,119-127,149-156,158-167
+study_tutor/auth.py
+  s_9bdb550c6a1cff::t_168262606a336b 45-47,79-83,86,94,102,104-112,114-115,117,123,127-134,139-146
+study_tutor/cli.py
+  s_9bdb550c6a1cff::t_5e971a30df2364 7,35-39,65-66,73
+study_tutor/learning/progress_store.py
+  s_9bdb550c6a1cff::t_2333dd3cb1e06c 20,96-98
+study_tutor/learning/scheduler.py
+  s_9bdb550c6a1cff::t_c513f3988be6a1 28-30,33,88-99,132-136
+study_tutor/llm/gemini_client.py
+  s_9bdb550c6a1cff::t_f57cd04e10c658 13-14,26-28,31,69-71,159-161,166-173
+study_tutor/retrieval/grounding.py
+  s_9bdb550c6a1cff::t_fc4613ec6a332d 28,30,33-34,38-39,47,51-52,66-68,84,89-91,93-101,103-107,131-133,144
+study_tutor/retrieval/hybrid.py
+  s_9bdb550c6a1cff::t_62601bd73b1727 23,30-31,34-35,58-60,100-107,159,161,178
+study_tutor/retrieval/rag.py
+  s_9bdb550c6a1cff::t_8b180b11ef1e50 11,13,102,146,157-164,182,191,219-222,231-233,252,283-287
+study_tutor/ui/components.py
+  s_9bdb550c6a1cff::t_7c31829d53199a 38-39,45,47-51,60-64,71-75,77-83,92-96,98-108,113,120-122,139,161,164-167,169-176,181,185-189,192-195,198-208,210-225,227,229-232,243,255-264,269,274-277,279-282,286-290,328,339-342,370,382-388,403-405,407-409,435-442,458,460,462-463,469,471,474,477,492,494,497-501,503,505-508,516-517
+tests/conftest.py
+  s_9bdb550c6a1cff::t_5e8f28d8ca0f1b 12-13,83-87,90-93
+tests/test_agent_eval.py
+  s_9bdb550c6a1cff::t_e0f9372cdd55f0 9-10,16-31,38-48,50-53,66-68,75,101-113,117-123,131-134,146-157,188-190,207,216-219,228-235
+tests/test_apps.py
+  s_9bdb550c6a1cff::t_47b2a5e1f58223 18,20-22,31,47-52,105,140,163-164,207,218,220,225,233-235,265,277,284-289,314
+tests/test_architecture.py
+  s_9bdb550c6a1cff::t_1125747ea21547 29-35
+tests/test_chunking.py
+  s_9bdb550c6a1cff::t_35bdbd35b82b00 2,17-18
+tests/test_evaluation.py
+  s_9bdb550c6a1cff::t_5cbdc8532b081f 6,15,23,48,50,53
+tests/test_grounding.py
+  s_9bdb550c6a1cff::t_8bb7b60b3b6da2 8-10,14,21-32,57-60,66,100,185
+tests/test_helpers.py
+  s_9bdb550c6a1cff::t_964f156f32146d 12,16-25,66-84,94,99-106,114,129-133,143-145,152-156,162-171
+tests/test_persistence.py
+  s_9bdb550c6a1cff::t_f3247c15fb6f7f 7,13-16,42-44
+tests/test_progress.py
+  s_9bdb550c6a1cff::t_0b28531a741a7d 4
+tests/test_resilience.py
+  s_9bdb550c6a1cff::t_ee1e4fa500d87b 24,56-60,82,91,94,122
+tests/test_retrieval.py
+  s_9bdb550c6a1cff::t_c65e3ed63b3665 62-66,71,73-75,81-83,90
+tests/test_scheduler.py
+  s_9bdb550c6a1cff::t_2e6cbec2030810 8,12,28,73,75-80,95-102,130
+tests/test_tool_loop.py
+  s_9bdb550c6a1cff::t_3b3c076974422b 12,19-26,80-82
+tests/test_trace.py
+  s_9bdb550c6a1cff::t_d7bebebaecea87 8-9,17-21,46-54,88-94,96-98
+tests/test_tutor_and_ui.py
+  s_9bdb550c6a1cff::t_c89e2d837bff91 5,7,14-16,24,44-50,55-61,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32afcf1cccf2bb2f369ffed5b4ec623d7ce296d8",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_9bdb550c6a1cff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_9bdb550c6a1cff",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
