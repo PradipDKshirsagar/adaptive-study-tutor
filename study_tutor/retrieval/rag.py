@@ -10,6 +10,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import BinaryIO
 
 import numpy as np
@@ -269,12 +270,14 @@ def save_index(index: TextbookIndex) -> None:
     np.save(EMBEDDINGS_FILE, index.embeddings)
 
 
-def load_index() -> TextbookIndex | None:
-    if not (CHUNKS_FILE.exists() and EMBEDDINGS_FILE.exists()):
+def load_index(chunks_file: Path | None = None, embeddings_file: Path | None = None) -> TextbookIndex | None:
+    """Load a saved index; by default the local one (paths resolved at call time, so tests can redirect them)."""
+    chunks_file, embeddings_file = chunks_file or CHUNKS_FILE, embeddings_file or EMBEDDINGS_FILE
+    if not (chunks_file.exists() and embeddings_file.exists()):
         return None
     try:
-        data = json.loads(CHUNKS_FILE.read_text(encoding="utf-8"))
-        embeddings = np.load(EMBEDDINGS_FILE)
+        data = json.loads(chunks_file.read_text(encoding="utf-8"))
+        embeddings = np.load(embeddings_file)
     except (OSError, ValueError):
         return None
     chunks = data.get("chunks", []) if isinstance(data, dict) else data

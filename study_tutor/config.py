@@ -20,8 +20,19 @@ CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
 
 CHUNKS_FILE = BASE_DIR / "textbook_chunks.json"
+# Pre-built index of a CC BY-SA textbook, shipped with the repo for the hosted demo (see sample_book/).
+SAMPLE_DIR = PROJECT_ROOT / "sample_book"
 EMBEDDINGS_FILE = BASE_DIR / "textbook_embeddings.npy"
 PROGRESS_DIR = BASE_DIR / "progress"  # one JSON file per textbook
 CHECKPOINT_FILE = BASE_DIR / ".index_checkpoint.npz"  # resumable partial embeddings
 
 MAX_TOOL_CALLS_PER_TURN = 10
+
+
+def demo_mode() -> bool:
+    """Public-demo mode (STUDY_TUTOR_DEMO=1): sample book preloaded, uploads kept to the visitor's session.
+
+    Read on every call (not at import) so a hosted deployment's secrets, which Streamlit exposes as
+    environment variables, and tests can switch it.
+    """
+    return os.environ.get("STUDY_TUTOR_DEMO", "").strip().lower() in {"1", "true", "yes"}

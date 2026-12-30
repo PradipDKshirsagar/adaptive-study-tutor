@@ -522,3 +522,28 @@ def trace_panel(trace: dict | None) -> None:
                 f'width:{min(width, 100 - min(left, 99.2)):.1f}%"></span></div><span>{_dur(s["ms"])}</span></div></div>'
             )
         _html(f'<div class="ast-mini ast-trace-sum">{"".join(chips)}</div><div class="ast-trace">{"".join(rows)}</div>')
+
+
+def api_key_form(demo: bool = False) -> str | None:
+    """Ask the visitor for their own Gemini key; returns it once submitted.
+
+    The key lives only in this browser session's state: it isn't written to disk, logged or shared
+    with other sessions, so a public deployment never spends the owner's quota.
+    """
+    _, mid, _ = st.columns([1, 2, 1])
+    with mid:
+        brand("Adaptive Study Tutor", "BRING YOUR OWN GEMINI KEY")
+        st.markdown(
+            "This app runs on Google Gemini. Paste your own API key to start; it's free from "
+            "[Google AI Studio](https://aistudio.google.com/apikey) and takes about a minute."
+        )
+        with st.form("api_key_form", border=True):
+            key = st.text_input("Gemini API key", type="password", placeholder="AIza…")
+            submitted = st.form_submit_button("Start studying", type="primary", width="stretch")
+        st.caption(
+            "Your key is kept only for this browser session: it's never saved, logged or shared, "
+            "and closing the tab forgets it."
+            + (" This is a public demo, so progress resets when the app restarts." if demo else "")
+        )
+    key = (key or "").strip()
+    return key if submitted and key else None

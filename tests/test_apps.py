@@ -7,6 +7,7 @@ lives in the per-test temp dir (see conftest.isolated_files).
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -103,11 +104,57 @@ def user_progress() -> dict:
 # ---------- gates ----------
 
 
-@pytest.mark.parametrize("app", ["app_lite.py", "app.py"])
-def test_missing_api_key_stops_with_an_explanation(monkeypatch, app):
+def test_agent_app_without_a_server_key_stops_with_an_explanation(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    at = run(app)
+    at = run("app.py")
     assert "GEMINI_API_KEY" in at.error[0].value and not at.chat_input
+
+
+def test_lite_without_a_server_key_asks_for_the_visitors_own(gemini, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    keys: list[str] = []
+    monkeypatch.setattr(gemini_client, "make_client", lambda **kw: keys.append(kw["api_key"]) or gemini)
+    lite_book()
+    at = run("app_lite.py")
+    assert at.text_input[0].label == "Gemini API key" and not at.chat_input and not keys
+    assert "never saved" in at.caption[0].value
+
+    at.text_input[0].set_value("  AIza-visitor  ")
+    at.button[0].click().run()  # the form's submit button
+    assert not at.exception and at.chat_input and keys == ["AIza-visitor"]
+    assert os.environ.get("GEMINI_API_KEY") is None  # kept in the session, not the process environment
+    assert any("for this session only" in c.value for c in at.sidebar.caption)
+
+    send(at, "mitosis")  # the client is reused for the session, not rebuilt each run
+    assert keys == ["AIza-visitor"]
+
+    forget = next(b for b in at.sidebar.button if b.label == "Forget my key")
+    forget.click().run()
+    assert at.text_input and at.text_input[0].label == "Gemini API key" and not at.chat_input
+
+
+def test_an_empty_key_is_not_accepted(gemini, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    at = run("app_lite.py")
+    at.text_input[0].set_value("   ")
+    at.button[0].click().run()
+    assert at.text_input and not at.chat_input
+
+
+def test_demo_mode_preloads_the_sample_book_and_says_progress_is_temporary(gemini, monkeypatch):
+    monkeypatch.setenv("STUDY_TUTOR_DEMO", "1")
+    lite_book()  # a book saved on the server's disk is ignored in the public demo
+    at = run("app_lite.py")
+    assert at.session_state["index"].source == "RubyNotesForProfessionals.pdf"
+    assert at.session_state["index"].has_vectors
+    assert any("progress resets" in i.value for i in at.sidebar.info)
+
+
+def test_outside_demo_mode_the_saved_book_loads_and_no_demo_note(gemini):
+    lite_book()
+    at = run("app_lite.py")
+    assert at.session_state["index"].source == "bio.pdf" and not at.sidebar.info
+    assert not any("for this session only" in c.value for c in at.sidebar.caption)  # server key in use
 
 
 @pytest.mark.parametrize("app", ["app_lite.py", "app.py"])

@@ -15,11 +15,12 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from google import genai
 
-from study_tutor.config import BASE_DIR
+from study_tutor.config import BASE_DIR, SAMPLE_DIR
 from study_tutor.retrieval import rag
 
 LITE_CHUNKS_FILE = BASE_DIR / "lite_chunks.json"
@@ -159,6 +160,13 @@ def _top(scores: np.ndarray, k: int) -> np.ndarray:
 
 def save_chunks(chunks: list[dict], source: str) -> None:
     LITE_CHUNKS_FILE.write_text(json.dumps({"source": source, "chunks": chunks}, ensure_ascii=False), encoding="utf-8")
+
+
+def load_sample_index(sample_dir: Path | None = None) -> HybridIndex | None:
+    """The bundled sample book (chunks + Gemini vectors), or None if it's missing or mismatched."""
+    sample_dir = sample_dir or SAMPLE_DIR
+    vec = rag.load_index(sample_dir / "textbook_chunks.json", sample_dir / "textbook_embeddings.npy")
+    return HybridIndex(chunks=vec.chunks, source=vec.source, embeddings=vec.embeddings) if vec else None
 
 
 def load_hybrid_index() -> HybridIndex | None:

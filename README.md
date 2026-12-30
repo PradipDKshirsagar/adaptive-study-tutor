@@ -32,7 +32,7 @@ It's built as a small but complete AI agent system:
 
 <sub>Screenshots use a demo account and scripted Gemini replies; in the agentic trace, the model's tool requests are scripted too. The tool loop, both tools, retrieval, the planner, the citation check, progress and the trace all ran for real, against the indexed Ruby textbook. There was no API key, so query embeddings were approximated offline; the cosine scores and "found by" mix in the retrieval panel are therefore illustrative.</sub>
 
-**Contents:** [Results](#results-at-a-glance) · [What a student sees](#what-a-student-sees) · [Agent capabilities](#agent-capabilities) · [One turn, step by step](#one-turn-step-by-step) · [Two architectures](#two-architectures-compared) · [Problems found and fixed](#problems-found-by-evaluation-and-fixed) · [Design decisions](#design-decisions) · [Evaluation](#evaluation) · [Getting started](#getting-started) · [Testing](#testing)
+**Contents:** [Results](#results-at-a-glance) · [What a student sees](#what-a-student-sees) · [Agent capabilities](#agent-capabilities) · [One turn, step by step](#one-turn-step-by-step) · [Two architectures](#two-architectures-compared) · [Problems found and fixed](#problems-found-by-evaluation-and-fixed) · [Design decisions](#design-decisions) · [Evaluation](#evaluation) · [Getting started](#getting-started) · [Deploying a demo](#deploying-a-public-demo) · [Testing](#testing)
 
 ---
 
@@ -53,7 +53,7 @@ Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic
 Retrieval, on 49 generated student questions ([details](#retrieval-evaluation)): with dense vectors the source passage is in the top 5 for **98%** of questions and the top 1 for **71%** (MRR 0.82). Hybrid gets **96%** and BM25 alone **86%**.
 
 The engineering:
-- **Tests:** 193, all offline, at 92% coverage with an 88% gate. CI runs them with ruff linting on Python 3.10 and the latest release.
+- **Tests:** 204, all offline, at 92% coverage with an 88% gate. CI runs them with ruff linting on Python 3.10 and the latest release.
 - **Free-tier resilience:** the lite tutor makes one LLM call per turn, falls back across models and keeps working under rate limits.
 - **Evidence-led fixes:** failures found by the evaluation were traced to a root cause, fixed and re-measured ([below](#problems-found-by-evaluation-and-fixed)).
 
@@ -315,6 +315,7 @@ study_tutor/
 ├── auth.py                  Google OIDC sign-in gate, user card, setup guide
 ├── cli.py                   terminal tutor (`study-tutor` command)
 └── config.py                models, chunking, file locations
+sample_book/                 pre-built index of a CC BY-SA textbook, preloaded in the hosted demo (own licence)
 evaluation/                  agent evaluation (agent_eval.py) and retrieval benchmark (run_eval.py), with datasets and results
 tests/                       pytest suite (offline, no API calls)
 pyproject.toml               package metadata, dependencies, ruff, pytest and coverage settings
@@ -360,12 +361,25 @@ study-tutor                    # terminal tutor over notes/biology_notes.txt
 
 The apps also run without installing the package (`pip install -r requirements.txt`), because Streamlit puts the project root on the import path.
 
+## Deploying a public demo
+
+The lite app is ready for [Streamlit Community Cloud](https://share.streamlit.io) (free). Settings worth knowing:
+
+- **Each visitor uses their own Gemini key.** If the server has no `GEMINI_API_KEY`, the app asks for one after sign-in. The key is kept only in that browser session (never written to disk, logged or shared between sessions), so strangers can't spend your quota. Locally, an exported key is used as before.
+- **Demo mode** (`STUDY_TUTOR_DEMO = "1"` in the app's secrets) preloads the sample book in `sample_book/` (*Ruby® Notes for Professionals*, about 480 passages with their vectors), so the app works on first visit. A visitor's uploaded PDF stays in their session instead of becoming the book for everyone.
+- **No database.** Progress is the same per-user JSON files, on the host's disk. On Community Cloud that disk is wiped when the app restarts or sleeps, which the app tells visitors. A long-lived deployment would move progress to a database.
+
+Steps:
+1. At share.streamlit.io, sign in with GitHub and create an app from this repo: branch `main`, main file `app_lite.py`, Python 3.12.
+2. In the app's **Secrets**, paste the `[auth]` section from `.streamlit/secrets.toml.example` with your values, set `redirect_uri = "https://<your-app>.streamlit.app/oauth2callback"`, and add `STUDY_TUTOR_DEMO = "1"` at the top level. Don't set `GEMINI_API_KEY`.
+3. In Google Cloud Console, add that redirect URI to the OAuth client, and set the OAuth consent screen's publishing status to **In production**. While it's in *Testing*, only listed test users can sign in. The app asks only for `openid`, email and profile, which don't need Google's verification.
+
 ## Testing
 
 ```bash
 pip install -e ".[dev]"
 ruff check . && ruff format --check .    # lint and formatting
-pytest                                   # 193 tests, offline, ~3 s
+pytest                                   # 204 tests, offline, ~4 s
 coverage run -m pytest && coverage report  # fails below 88% (currently 92%)
 ```
 
@@ -388,6 +402,7 @@ Every test runs offline: Gemini is replaced by fakes, and all data files go to a
   - agent-eval case generation, one real turn per tutor (with progress isolated), the grading and tool-use metrics, the report, resuming after errors, and stopping early when the daily quota runs out.
 - **Architecture:** each package layer imports only from the layers below it (checked by parsing every import).
 - **Prompt injection:** untrusted text can't escape its data fence (including a PDF containing `</passage>`); both tutors fence passages and the student's message; `log_attempt` refuses a second grade in the same turn; injection cases are derived and scored separately.
+- **Hosted demo:** the visitor-key form (blank keys refused, the key kept in the session and not the environment, one client per session, "Forget my key"); demo mode preloading the bundled sample book and ignoring a book saved on disk; the real `sample_book/` files loading with matching vectors and their attribution.
 - **Security and UI:** HTML escaping of textbook text in the UI; sign-in placeholder detection.
 
 Not covered, by design (see `[tool.coverage]` in `pyproject.toml`):
@@ -414,4 +429,4 @@ Python · Google Gemini (`google-genai`: function calling, structured output, em
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The exception is `sample_book/`, which is derived from a CC BY-SA book and keeps that licence; see [its README](sample_book/README.md).

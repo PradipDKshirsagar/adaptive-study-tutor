@@ -11,6 +11,7 @@ import streamlit as st
 from google import genai
 from google.genai import errors
 
+from study_tutor import config
 from study_tutor.agent.lite_tutor import run_turn
 from study_tutor.auth import require_user, user_card
 from study_tutor.learning import scheduler
@@ -25,10 +26,19 @@ st.set_page_config(page_title="Study Tutor Lite", page_icon="🎓", layout="wide
 AVATARS = {"assistant": "🎓"}
 
 
-@st.cache_resource(show_spinner=False)
-def get_client() -> genai.Client:
-    # Short retries (~1s + 2s) so a busy model fails fast and we fall back to the next one.
-    return make_client(api_key=os.environ["GEMINI_API_KEY"], attempts=3, initial_delay=1.0, max_delay=4.0)
+def api_key() -> str | None:
+    """The server's key if it has one, else the key this visitor pasted (kept in their session only)."""
+    return os.environ.get("GEMINI_API_KEY") or st.session_state.get("gemini_key")
+
+
+def get_client(key: str) -> genai.Client:
+    # Per session, not st.cache_resource: visitors' keys must never be shared across sessions.
+    ss = st.session_state
+    if ss.get("_client_key") != key:
+        # Short retries (~1s + 2s) so a busy model fails fast and we fall back to the next one.
+        ss._client = make_client(api_key=key, attempts=3, initial_delay=1.0, max_delay=4.0)
+        ss._client_key = key
+    return ss._client
 
 
 def init_state() -> None:
@@ -36,7 +46,7 @@ def init_state() -> None:
     ss.setdefault("messages", [])  # {"role", "content", "meta"?}
     ss.setdefault("source_pages", set())  # every page retrieved this chat -> valid citations
     if "index" not in ss:
-        ss.index = hybrid.load_hybrid_index()
+        ss.index = hybrid.load_sample_index() if config.demo_mode() else hybrid.load_hybrid_index()
 
 
 # ---------------- sidebar ----------------
@@ -47,6 +57,14 @@ def sidebar(client: genai.Client) -> None:
     with st.sidebar:
         ui.brand("Study Tutor", "LITE · HYBRID RAG")
         user_card(st.session_state.user_obj)
+        if not os.environ.get("GEMINI_API_KEY"):
+            st.caption("🔑 Using your Gemini key for this session only.")
+            if st.button("Forget my key", icon="🗝️", width="stretch"):
+                for k in ("gemini_key", "_client", "_client_key"):
+                    ss.pop(k, None)
+                st.rerun()
+        if config.demo_mode():
+            st.info("Public demo: uploads stay in your session, and progress resets when the app restarts.", icon="ℹ️")
         st.divider()
         ui.section("📖 Textbook")
         uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
@@ -60,8 +78,11 @@ def sidebar(client: genai.Client) -> None:
                 if not pages:
                     raise ValueError("No extractable text found (scanned PDF? needs OCR).")
                 chunks = rag.build_chunks(pages)
-                hybrid.save_chunks(chunks, uploaded.name)
-                ss.index = hybrid.load_hybrid_index()
+                if config.demo_mode():  # public demo: never write a visitor's PDF where other visitors load from
+                    ss.index = hybrid.HybridIndex(chunks=chunks, source=uploaded.name)
+                else:
+                    hybrid.save_chunks(chunks, uploaded.name)
+                    ss.index = hybrid.load_hybrid_index()
                 ss.messages, ss.source_pages = [], set()
                 bar.progress(1.0, text=f"BM25 index ready: {len(chunks)} chunks")
             except Exception as e:
@@ -262,13 +283,17 @@ def chat(client: genai.Client) -> None:
 
 def main() -> None:
     inject_css()
-    if not os.environ.get("GEMINI_API_KEY"):
-        st.error("`GEMINI_API_KEY` is not set. Export it in your shell and restart the app.")
-        st.stop()
     user = require_user("Study Tutor Lite")
     st.session_state.user = user.email
     st.session_state.user_obj = user
-    client = get_client()
+    key = api_key()
+    if not key:
+        entered = ui.api_key_form(demo=config.demo_mode())
+        if not entered:
+            st.stop()
+        st.session_state.gemini_key = key = entered
+        st.rerun()
+    client = get_client(key)
     init_state()
     sidebar(client)
     chat(client)

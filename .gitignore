@@ -3,8 +3,8 @@
 __pycache__/
 progress/
 progress.json
-textbook_chunks.json
-textbook_embeddings.npy
+/textbook_chunks.json
+/textbook_embeddings.npy
 .index_checkpoint*.npz
 lite_chunks.json
 .streamlit/secrets.toml
