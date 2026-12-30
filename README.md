@@ -2,7 +2,7 @@
 
 **Upload a PDF textbook and get an AI tutor that quizzes you, grades your answers, cites the exact page, and schedules what to review next.**
 
-**▶ [Try the live demo](https://adaptive-study-tutor.streamlit.app/)**: sign in with Google, paste your own free [Gemini API key](https://aistudio.google.com/apikey) (kept only for your session), and study the preloaded Ruby textbook or upload your own PDF. Progress resets when the demo restarts.
+**▶ Live demos:** [**the AI agent**](https://adaptive-study-tutor.streamlit.app/) (Gemini function calling, with a trace of every tool call) · [the lite pipeline](https://adaptive-study-tutor-lite.streamlit.app/) (one LLM call per turn; upload your own PDF). Sign in with Google, paste your own free [Gemini API key](https://aistudio.google.com/apikey) (kept only for your session), and study the preloaded Ruby textbook. Progress resets when a demo restarts.
 
 It's built as a small but complete AI agent system:
 - **Retrieval:** hybrid RAG (BM25 + Gemini embeddings, fused with Reciprocal Rank Fusion).
@@ -17,7 +17,8 @@ It's built as a small but complete AI agent system:
 ![Gemini](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
 [![CI](https://github.com/PradipDKshirsagar/adaptive-study-tutor/actions/workflows/ci.yml/badge.svg)](https://github.com/PradipDKshirsagar/adaptive-study-tutor/actions/workflows/ci.yml)
 ![Coverage](https://img.shields.io/badge/coverage-92%25_(gate_88%25)-2EA44F)
-[![Live demo](https://img.shields.io/badge/live_demo-streamlit.app-FF4B4B?logo=streamlit&logoColor=white)](https://adaptive-study-tutor.streamlit.app/)
+[![Agent demo](https://img.shields.io/badge/demo-AI_agent-FF4B4B?logo=streamlit&logoColor=white)](https://adaptive-study-tutor.streamlit.app/)
+[![Lite demo](https://img.shields.io/badge/demo-lite_pipeline-FF4B4B?logo=streamlit&logoColor=white)](https://adaptive-study-tutor-lite.streamlit.app/)
 ![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 

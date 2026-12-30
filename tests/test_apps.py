@@ -153,7 +153,7 @@ def test_agent_demo_uses_the_sample_book_and_no_uploads(gemini, monkeypatch):
     at = run("app.py")
     assert isinstance(at.session_state["index"], rag.TextbookIndex)
     assert at.session_state["index"].source == "RubyNotesForProfessionals.pdf"
-    assert any("open the Lite tutor" in i.value for i in at.sidebar.info)
+    assert any("[Lite tutor](" + config.LITE_DEMO_URL in i.value for i in at.sidebar.info)
     assert not any(b.label == "Index PDF" for b in at.sidebar.button)  # the agent embeds; no uploads in the demo
 
     send(at, "prophase, metaphase, anaphase, telophase")  # a full agent turn works on the sample book
@@ -166,7 +166,7 @@ def test_lite_demo_preloads_the_sample_book_and_says_progress_is_temporary(gemin
     at = run("app_lite.py")
     assert at.session_state["index"].source == "RubyNotesForProfessionals.pdf"
     assert at.session_state["index"].has_vectors
-    assert any("progress resets" in i.value for i in at.sidebar.info)
+    assert any("progress resets" in i.value and config.AGENT_DEMO_URL in i.value for i in at.sidebar.info)
 
 
 def test_outside_demo_mode_the_saved_book_loads_and_no_demo_note(gemini):

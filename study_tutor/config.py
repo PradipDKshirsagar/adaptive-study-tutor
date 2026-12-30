@@ -28,6 +28,10 @@ CHECKPOINT_FILE = BASE_DIR / ".index_checkpoint.npz"  # resumable partial embedd
 
 MAX_TOOL_CALLS_PER_TURN = 10
 
+# The hosted public demos (Streamlit Community Cloud); each links to the other.
+AGENT_DEMO_URL = "https://adaptive-study-tutor.streamlit.app/"
+LITE_DEMO_URL = "https://adaptive-study-tutor-lite.streamlit.app/"
+
 
 def demo_mode() -> bool:
     """Public-demo mode (STUDY_TUTOR_DEMO=1): sample book preloaded, uploads kept to the visitor's session.

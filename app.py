@@ -57,7 +57,8 @@ def render_sidebar(client: genai.Client) -> None:
         ui.key_and_demo_notes(
             demo,
             "Public demo: the agent studies the preloaded sample book, and progress resets when the app restarts. "
-            "To use your own PDF, open the Lite tutor: it indexes instantly, without embeddings.",
+            f"To use your own PDF, open the [Lite tutor]({config.LITE_DEMO_URL}): it indexes instantly, "
+            "without embeddings.",
         )
         st.divider()
         ui.section("📖 Textbook")

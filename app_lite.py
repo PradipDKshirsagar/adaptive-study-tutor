@@ -46,7 +46,9 @@ def sidebar(client: genai.Client) -> None:
         ui.brand("Study Tutor", "LITE · HYBRID RAG")
         user_card(st.session_state.user_obj)
         ui.key_and_demo_notes(
-            config.demo_mode(), "Public demo: uploads stay in your session, and progress resets when the app restarts."
+            config.demo_mode(),
+            "Public demo: uploads stay in your session, and progress resets when the app restarts. "
+            f"To watch the AI agent call its tools, try the [Agent tutor]({config.AGENT_DEMO_URL}).",
         )
         st.divider()
         ui.section("📖 Textbook")
