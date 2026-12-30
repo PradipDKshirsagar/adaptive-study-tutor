@@ -1,0 +1,40 @@
+README.md
+  s_c47965bdbe2a54::t_af6daddc49afbf 59,369,372-374,378,380,387,410
+app.py
+  s_c47965bdbe2a54::t_3ef23e3c334c2b 14,32-33,41-42,56-61,64-69,234
+app_lite.py
+  s_c47965bdbe2a54::t_ad42e8b84204ba 28-29,48-50,272
+study_tutor/auth.py
+  s_c47965bdbe2a54::t_942ae47729fca2 19,100,109-111,119-122,141
+study_tutor/retrieval/hybrid.py
+  s_c47965bdbe2a54::t_2dd8ddc610293c 23,167
+study_tutor/retrieval/rag.py
+  s_c47965bdbe2a54::t_26f2fd6f0a698a 32,294-299
+study_tutor/ui/components.py
+  s_c47965bdbe2a54::t_582f8fc6903393 11,14,16,552-586
+study_tutor/ui/theme.py
+  s_c47965bdbe2a54::t_0e7559501d2277 217-219
+tests/test_apps.py
+  s_c47965bdbe2a54::t_062e3a4ffb3085 107,109-111,113-116,150-163,192-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1c18d1a66ab982962376f6e3ee8dc4172d71417",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_c47965bdbe2a54": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_c47965bdbe2a54",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
