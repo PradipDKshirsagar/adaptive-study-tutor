@@ -42,7 +42,7 @@ It's built as a small but complete AI agent system:
 
 ## Results at a glance
 
-Measured with the agent evaluation harness on a 300+ page textbook (16 synthetic cases; [details](#agent-evaluation)).
+Measured with the agent evaluation harness on a 235-page textbook (16 synthetic cases; [details](#agent-evaluation)).
 
 | | Lite pipeline (1 LLM call) | Agentic (function calling) |
 |---|---|---|
