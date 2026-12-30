@@ -1,0 +1,24 @@
+README.md
+  s_db3f433095d407::t_77ce449258501e 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "25cbffeb1d51d266df246670cd9804fd2ef86b76",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_db3f433095d407": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_db3f433095d407",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
