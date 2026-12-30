@@ -1,0 +1,46 @@
+.gitignore
+  s_74f72b4a7b67d3::t_fc8758f7db8256 6-7
+.streamlit/secrets.toml.example
+  s_74f72b4a7b67d3::t_37d5b8e5d5f95f 4-8
+README.md
+  s_74f72b4a7b67d3::t_360dbee17b6843 35,56,318,364-376,382,405,432
+app_lite.py
+  s_74f72b4a7b67d3::t_4673d573ceffde 14,29-41,49,60-67,81-85,289-296
+sample_book/README.md
+  s_74f72b4a7b67d3::t_3d1659eb4402a2 1-18
+sample_book/textbook_chunks.json
+  s_74f72b4a7b67d3::t_c773e70420c9e5 1
+study_tutor/config.py
+  s_74f72b4a7b67d3::t_f9cc22407b5878 23-24,30-38
+study_tutor/retrieval/hybrid.py
+  s_74f72b4a7b67d3::t_2f76861c4df264 18,23,165-171
+study_tutor/retrieval/rag.py
+  s_74f72b4a7b67d3::t_cf0fab3044dd75 13,273-276,279-280
+study_tutor/ui/components.py
+  s_74f72b4a7b67d3::t_49f79282c4f48b 525-549
+tests/test_apps.py
+  s_74f72b4a7b67d3::t_d06ce461704cd6 10,107,109,113-159
+tests/test_demo.py
+  s_74f72b4a7b67d3::t_19764ed0471baa 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f0303c5c523437a0575c3f6170a687624253618a",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_74f72b4a7b67d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_74f72b4a7b67d3",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
