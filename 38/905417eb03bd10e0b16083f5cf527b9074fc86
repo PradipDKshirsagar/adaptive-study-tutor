@@ -1,0 +1,32 @@
+README.md
+  s_e13ff43ee0ca0d::t_f69127a225e327 5,20-21
+app.py
+  s_e13ff43ee0ca0d::t_4e3da54ca6f728 60-61
+app_lite.py
+  s_e13ff43ee0ca0d::t_d607a3e5149035 49-51
+study_tutor/config.py
+  s_e13ff43ee0ca0d::t_3b6e37ca4fff4c 31-34
+tests/test_apps.py
+  s_e13ff43ee0ca0d::t_24355b87085f79 156,169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "38905417eb03bd10e0b16083f5cf527b9074fc86",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  },
+  "sessions": {
+    "s_e13ff43ee0ca0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e13ff43ee0ca0d",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
