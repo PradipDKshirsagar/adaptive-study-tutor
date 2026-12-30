@@ -1,0 +1,12 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c382fe0e30b75c9cf26b16e1ce45a8ac8ad7e946",
+  "prompts": {},
+  "humans": {
+    "h_366b1eb4c4e2e5": {
+      "author": "Pradip Kshirsagar <pradip.kshirsagar@coupa.com>"
+    }
+  }
+}
