@@ -29,6 +29,7 @@ from study_tutor.config import (
     EMBED_MODEL,
     EMBED_REQUESTS_PER_MINUTE,
     EMBEDDINGS_FILE,
+    SAMPLE_DIR,
 )
 
 ProgressFn = Callable[[float, str], None]
@@ -288,6 +289,12 @@ def load_index(chunks_file: Path | None = None, embeddings_file: Path | None = N
         embeddings=embeddings.astype(np.float32),
         source=data.get("source", "unknown") if isinstance(data, dict) else "unknown",
     )
+
+
+def load_sample_index(sample_dir: Path | None = None) -> TextbookIndex | None:
+    """The sample book shipped in sample_book/ (chunks + Gemini vectors) for the hosted demo."""
+    sample_dir = sample_dir or SAMPLE_DIR
+    return load_index(sample_dir / "textbook_chunks.json", sample_dir / "textbook_embeddings.npy")
 
 
 def is_navigation_page(text: str) -> bool:

@@ -104,10 +104,16 @@ def user_progress() -> dict:
 # ---------- gates ----------
 
 
-def test_agent_app_without_a_server_key_stops_with_an_explanation(monkeypatch):
+def test_agent_app_without_a_server_key_asks_for_the_visitors_own(gemini, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    keys: list[str] = []
+    monkeypatch.setattr(gemini_client, "make_client", lambda **kw: keys.append(kw["api_key"]) or gemini)
+    vector_book()
     at = run("app.py")
-    assert "GEMINI_API_KEY" in at.error[0].value and not at.chat_input
+    assert at.text_input[0].label == "Gemini API key" and not at.chat_input
+    at.text_input[0].set_value("AIza-visitor")
+    at.button[0].click().run()
+    assert not at.exception and at.chat_input and keys == ["AIza-visitor"]
 
 
 def test_lite_without_a_server_key_asks_for_the_visitors_own(gemini, monkeypatch):
@@ -141,7 +147,20 @@ def test_an_empty_key_is_not_accepted(gemini, monkeypatch):
     assert at.text_input and not at.chat_input
 
 
-def test_demo_mode_preloads_the_sample_book_and_says_progress_is_temporary(gemini, monkeypatch):
+def test_agent_demo_uses_the_sample_book_and_no_uploads(gemini, monkeypatch):
+    monkeypatch.setenv("STUDY_TUTOR_DEMO", "1")
+    vector_book()  # a book saved on the server's disk is ignored in the public demo
+    at = run("app.py")
+    assert isinstance(at.session_state["index"], rag.TextbookIndex)
+    assert at.session_state["index"].source == "RubyNotesForProfessionals.pdf"
+    assert any("open the Lite tutor" in i.value for i in at.sidebar.info)
+    assert not any(b.label == "Index PDF" for b in at.sidebar.button)  # the agent embeds; no uploads in the demo
+
+    send(at, "prophase, metaphase, anaphase, telophase")  # a full agent turn works on the sample book
+    assert "ast-result" in page_html(at)
+
+
+def test_lite_demo_preloads_the_sample_book_and_says_progress_is_temporary(gemini, monkeypatch):
     monkeypatch.setenv("STUDY_TUTOR_DEMO", "1")
     lite_book()  # a book saved on the server's disk is ignored in the public demo
     at = run("app_lite.py")
@@ -170,6 +189,9 @@ def test_signed_out_user_sees_the_login_screen(gemini, monkeypatch, app):
     monkeypatch.setattr(auth, "_identity", lambda: None)
     at = run(app)
     assert at.button(key="login_btn") and not at.chat_input and not at.sidebar.button
+    html = page_html(at)  # the first screen a visitor (and the hosted preview) sees shows the agent at work
+    assert "An AI agent you can watch" in html and "search_textbook(" in html and "log_attempt(" in html
+    assert any(auth.REPO_URL in c.value for c in at.caption)
 
 
 def test_progress_from_before_sign_in_is_claimed_once(gemini):

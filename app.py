@@ -5,13 +5,13 @@ Run with:  streamlit run app.py
 
 from __future__ import annotations
 
-import os
 import time
 
 import streamlit as st
 from google import genai
 from google.genai import errors
 
+from study_tutor import config
 from study_tutor.agent.tracing import Tracer
 from study_tutor.agent.tutor import make_tools, run_turn
 from study_tutor.auth import require_user, user_card
@@ -29,9 +29,8 @@ st.set_page_config(page_title="Adaptive Study Tutor", page_icon="🎓", layout="
 AVATARS = {"assistant": "🎓"}
 
 
-@st.cache_resource(show_spinner=False)
-def get_client() -> genai.Client:
-    return make_client(api_key=os.environ["GEMINI_API_KEY"])
+def get_client(key: str) -> genai.Client:
+    return ui.session_client(key, lambda k: make_client(api_key=k))
 
 
 def init_state() -> None:
@@ -39,8 +38,8 @@ def init_state() -> None:
     ss.setdefault("messages", [])  # [{"role", "content", "meta"?}] for display
     ss.setdefault("history", [])  # list[types.Content] incl. tool calls, sent to Gemini
     ss.setdefault("source_pages", set())  # every page search_textbook returned -> valid citations
-    if "index" not in ss:
-        ss.index = rag.load_index()  # auto-load from disk on startup
+    if "index" not in ss:  # auto-load from disk on startup; the public demo uses the bundled sample book
+        ss.index = rag.load_sample_index() if config.demo_mode() else rag.load_index()
 
 
 def reset_chat() -> None:
@@ -54,10 +53,20 @@ def render_sidebar(client: genai.Client) -> None:
     with st.sidebar:
         ui.brand("Adaptive Study Tutor", "AGENTIC RAG · GEMINI TOOLS")
         user_card(st.session_state.user_obj)
+        demo = config.demo_mode()
+        ui.key_and_demo_notes(
+            demo,
+            "Public demo: the agent studies the preloaded sample book, and progress resets when the app restarts. "
+            "To use your own PDF, open the Lite tutor: it indexes instantly, without embeddings.",
+        )
         st.divider()
         ui.section("📖 Textbook")
-        uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
-        if st.button("Index PDF", type="primary", icon="🧬", disabled=uploaded is None, width="stretch"):
+        # In the demo, no uploads here: embedding a whole book is slow on a free key, and the index
+        # would be saved where every visitor loads from.
+        uploaded = (
+            None if demo else st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
+        )
+        if not demo and st.button("Index PDF", type="primary", icon="🧬", disabled=uploaded is None, width="stretch"):
             with st.status(f"Indexing {uploaded.name}…", expanded=True) as status:
                 st.caption(
                     f"Embedding is paced to {rag.EMBED_REQUESTS_PER_MINUTE} chunks/min "
@@ -219,13 +228,10 @@ def render_chat(client: genai.Client) -> None:
 
 def main() -> None:
     inject_css()
-    if not os.environ.get("GEMINI_API_KEY"):
-        st.error("`GEMINI_API_KEY` is not set. Export it in your shell and restart the app.")
-        st.stop()
     user = require_user("Adaptive Study Tutor")
     st.session_state.user = user.email
     st.session_state.user_obj = user
-    client = get_client()
+    client = get_client(ui.require_api_key(demo=config.demo_mode()))
     init_state()
     render_sidebar(client)
     render_chat(client)

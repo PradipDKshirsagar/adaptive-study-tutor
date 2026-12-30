@@ -214,6 +214,9 @@ hr { margin: 0.9rem 0 !important; opacity: 0.6; }
 .ast-preview .q { display: flex; justify-content: flex-end; margin-bottom: 0.55rem; }
 .ast-preview .q span { background: var(--ast-grad); color: #fff; padding: 0.4rem 0.75rem; border-radius: 14px 14px 4px 14px; }
 .ast-preview .a { padding: 0.55rem 0.75rem; border-radius: 4px 14px 14px 14px; background: var(--ast-glass-strong); line-height: 1.5; }
+.ast-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.6rem; font-size: 0.74rem; }
+.ast-tools span { padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--ast-line); font-family: ui-monospace, Menlo, monospace; }
+.ast-tools i { opacity: 0.5; font-style: normal; }
 .ast-cite { white-space: nowrap; font-size: 0.7rem; font-weight: 750; padding: 0.05rem 0.4rem; border-radius: 6px;
   background: rgba(139,92,246,0.16); border: 1px solid rgba(139,92,246,0.35); }
 .ast-signin { margin-top: 12vh; padding: 1.8rem 1.6rem 1.3rem; text-align: center; }

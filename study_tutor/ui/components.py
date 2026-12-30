@@ -8,10 +8,12 @@ with citations turned into native Streamlit badges.
 from __future__ import annotations
 
 import html
+import os
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from typing import Any
 
 import streamlit as st
 
@@ -547,3 +549,38 @@ def api_key_form(demo: bool = False) -> str | None:
         )
     key = (key or "").strip()
     return key if submitted and key else None
+
+
+_KEY_STATE = ("gemini_key", "_client", "_client_key")
+
+
+def require_api_key(demo: bool = False) -> str:
+    """The server's GEMINI_API_KEY, else the visitor's own key (asked for once, kept in their session)."""
+    key = os.environ.get("GEMINI_API_KEY") or st.session_state.get("gemini_key")
+    if key:
+        return key
+    entered = api_key_form(demo=demo)
+    if not entered:
+        st.stop()
+    st.session_state.gemini_key = entered
+    st.rerun()
+
+
+def session_client(key: str, factory: Callable[[str], Any]) -> Any:
+    """One Gemini client per browser session, never st.cache_resource: visitors' keys must not be shared."""
+    ss = st.session_state
+    if ss.get("_client_key") != key:
+        ss._client, ss._client_key = factory(key), key
+    return ss._client
+
+
+def key_and_demo_notes(demo: bool, note: str) -> None:
+    """Sidebar: whose key is in use (with a way to forget it) and, in the public demo, what's temporary."""
+    if not os.environ.get("GEMINI_API_KEY"):
+        st.caption("🔑 Using your Gemini key for this session only.")
+        if st.button("Forget my key", icon="🗝️", width="stretch"):
+            for k in _KEY_STATE:
+                st.session_state.pop(k, None)
+            st.rerun()
+    if demo:
+        st.info(note, icon="ℹ️")

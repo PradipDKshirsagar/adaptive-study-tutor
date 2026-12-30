@@ -5,8 +5,6 @@ Run with:  streamlit run app_lite.py
 
 from __future__ import annotations
 
-import os
-
 import streamlit as st
 from google import genai
 from google.genai import errors
@@ -26,19 +24,9 @@ st.set_page_config(page_title="Study Tutor Lite", page_icon="🎓", layout="wide
 AVATARS = {"assistant": "🎓"}
 
 
-def api_key() -> str | None:
-    """The server's key if it has one, else the key this visitor pasted (kept in their session only)."""
-    return os.environ.get("GEMINI_API_KEY") or st.session_state.get("gemini_key")
-
-
 def get_client(key: str) -> genai.Client:
-    # Per session, not st.cache_resource: visitors' keys must never be shared across sessions.
-    ss = st.session_state
-    if ss.get("_client_key") != key:
-        # Short retries (~1s + 2s) so a busy model fails fast and we fall back to the next one.
-        ss._client = make_client(api_key=key, attempts=3, initial_delay=1.0, max_delay=4.0)
-        ss._client_key = key
-    return ss._client
+    # Short retries (~1s + 2s) so a busy model fails fast and we fall back to the next one.
+    return ui.session_client(key, lambda k: make_client(api_key=k, attempts=3, initial_delay=1.0, max_delay=4.0))
 
 
 def init_state() -> None:
@@ -57,14 +45,9 @@ def sidebar(client: genai.Client) -> None:
     with st.sidebar:
         ui.brand("Study Tutor", "LITE · HYBRID RAG")
         user_card(st.session_state.user_obj)
-        if not os.environ.get("GEMINI_API_KEY"):
-            st.caption("🔑 Using your Gemini key for this session only.")
-            if st.button("Forget my key", icon="🗝️", width="stretch"):
-                for k in ("gemini_key", "_client", "_client_key"):
-                    ss.pop(k, None)
-                st.rerun()
-        if config.demo_mode():
-            st.info("Public demo: uploads stay in your session, and progress resets when the app restarts.", icon="ℹ️")
+        ui.key_and_demo_notes(
+            config.demo_mode(), "Public demo: uploads stay in your session, and progress resets when the app restarts."
+        )
         st.divider()
         ui.section("📖 Textbook")
         uploaded = st.file_uploader("Upload a PDF textbook", type=["pdf"], label_visibility="collapsed")
@@ -286,14 +269,7 @@ def main() -> None:
     user = require_user("Study Tutor Lite")
     st.session_state.user = user.email
     st.session_state.user_obj = user
-    key = api_key()
-    if not key:
-        entered = ui.api_key_form(demo=config.demo_mode())
-        if not entered:
-            st.stop()
-        st.session_state.gemini_key = key = entered
-        st.rerun()
-    client = get_client(key)
+    client = get_client(ui.require_api_key(demo=config.demo_mode()))
     init_state()
     sidebar(client)
     chat(client)

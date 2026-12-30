@@ -16,6 +16,7 @@ from study_tutor.learning.progress_store import claim_legacy_progress
 
 _REQUIRED = ("redirect_uri", "cookie_secret", "client_id", "client_secret", "server_metadata_url")
 _PLACEHOLDER_MARKERS = ("YOUR_", "PASTE_")
+REPO_URL = "https://github.com/PradipDKshirsagar/adaptive-study-tutor"
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ def _login_screen(app_name: str) -> None:
     left, _, right = st.columns([1.35, 0.08, 0.9])
     with left:
         st.markdown(
-            '<div class="ast-login-hero"><div class="ast-eyebrow">Adaptive · RAG · Gemini</div>'
+            '<div class="ast-login-hero"><div class="ast-eyebrow">AI agent · RAG · Gemini</div>'
             '<h1>Learn faster from<br><span class="ast-grad-text">any textbook.</span></h1>'
             '<p class="lead">Upload a PDF and get a tutor that quizzes you, cites the exact page, '
             "and keeps drilling the concepts you miss until they stick.</p>"
@@ -105,8 +106,9 @@ def _login_screen(app_name: str) -> None:
             '<span class="ast-muted">Hybrid BM25 + vector search with page citations</span></div>'
             '<div class="ast-glass ast-feature">🧠<b>Adaptive memory</b>'
             '<span class="ast-muted">Tracks weak &amp; mastered concepts per book</span></div>'
-            '<div class="ast-glass ast-feature">⚡<b>Fast &amp; resilient</b>'
-            '<span class="ast-muted">One LLM call per turn, automatic model fallback</span></div>'
+            '<div class="ast-glass ast-feature">🤖<b>An AI agent you can watch</b>'
+            '<span class="ast-muted">Gemini decides when to search, grade and plan; each tool call is traced</span>'
+            "</div>"
             '<div class="ast-glass ast-feature">🔐<b>Private by account</b>'
             '<span class="ast-muted">Google sign-in, separate progress per user</span></div>'
             "</div>"
@@ -114,7 +116,10 @@ def _login_screen(app_name: str) -> None:
             '<div class="a">It sets a <b>default value</b> returned for missing keys '
             '<span class="ast-cite">p. 79</span>, '
             'without storing the key <span class="ast-cite">p. 81</span>. <b>Your turn:</b> how is that different from '
-            "<code>Hash.new { |h, k| h[k] = [] }</code>?</div></div></div>",
+            "<code>Hash.new { |h, k| h[k] = [] }</code>?</div>"
+            '<div class="ast-tools"><span>🤖 Gemini</span><i>→</i><span>🔎 search_textbook("Hash default")</span>'
+            "<i>→</i><span>📝 log_attempt(passed=True)</span><i>→</i><span>🗓️ review tomorrow</span></div>"
+            "</div></div>",
             unsafe_allow_html=True,
         )
     with right:
@@ -133,6 +138,7 @@ def _login_screen(app_name: str) -> None:
             key="login_btn",
         )
         st.caption("You'll choose a Google account. We only read your name, email and profile photo.")
+        st.caption(f"[Source code, architecture and evaluation on GitHub ↗]({REPO_URL})")
 
 
 def _setup_screen(missing: list[str]) -> None:
